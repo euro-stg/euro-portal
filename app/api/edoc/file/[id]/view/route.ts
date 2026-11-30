@@ -4,6 +4,7 @@ import { unauthorized } from "@/lib/api-auth";
 import db from "@/lib/db/db";
 import { canViewFile, downloadEDocFile, prepareEDocPdfForServe } from "@/lib/edoc";
 import { EDOC_VIEWER_HEADER } from "@/lib/edoc-viewer";
+import { feedbackBlockFor, feedbackPendingMessage, FEEDBACK_PENDING_CODE } from "@/lib/edoc-feedback";
 
 // Sumber PDF untuk viewer internal (2026-10-07) — terpisah dari /download supaya file yang
 // allowDownload=false tetap bisa DILIHAT tanpa bisa di-download. Sengaja cuma melayani
@@ -25,9 +26,12 @@ export async function GET(
     }
 
     const { id } = await params;
-    const file = await db.eDocFile.findFirst({ where: { id, deletedAt: null }, select: { id: true, fileUrl: true, folderId: true, status: true, uploadedBy: true } });
+    const file = await db.eDocFile.findFirst({ where: { id, deletedAt: null }, select: { id: true, fileUrl: true, folderId: true, status: true, uploadedBy: true, category: { select: { code: true } } } });
     if (!file) return NextResponse.json({ message: "File tidak ditemukan" }, { status: 404 });
     if (!(await canViewFile(userId, file))) return NextResponse.json({ message: "File tidak ditemukan" }, { status: 404 });
+    // Feedback wajib SOP (2026-11-30): selama masih ada Feedback SOP yang belum diisi, SOP lain tidak bisa dibuka.
+    const fbBlock = await feedbackBlockFor(userId, { id: file.id, status: file.status, categoryCode: file.category.code });
+    if (fbBlock) return NextResponse.json({ message: feedbackPendingMessage(fbBlock), code: FEEDBACK_PENDING_CODE, pending: fbBlock }, { status: 403 });
 
     const nextcloudRes = await downloadEDocFile(file.fileUrl).catch(() => null);
     if (!nextcloudRes || !nextcloudRes.ok) {

@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { Alert } from "@/components/ui/alert";
 import { FeedbackSection } from "./_feedback-section";
+import { PendingFeedbackList, type PendingFeedbackItem } from "../../_pending-feedback";
 import { ImReplacementSection } from "../../_im-replacement";
 import { BlastFolderPicker, type BlastFolderOption, BlastEmailCriteriaEditor, type BlastEmailCriteriaValue, InitiatorPicker, type InitiatorValue, ValidityTypePicker } from "../../_edoc-app";
 import { MoveFileButton } from "./_move-file-modal";
@@ -87,6 +88,8 @@ export default function EDocFileDetailPage() {
   const [notifyCriteria, setNotifyCriteria] = useState<BlastEmailCriteriaValue>({ branchIds: [], orgIds: [], positionIds: [], businessUnitCodes: [] });
   const [notifySaving, setNotifySaving] = useState(false);
   const [loading, setLoading] = useState(true);
+  // Feedback wajib SOP (2026-11-30): server menolak membuka SOP ini selagi ada Feedback SOP lain yang belum diisi.
+  const [feedbackBlock, setFeedbackBlock] = useState<PendingFeedbackItem[] | null>(null);
   const [approveNote, setApproveNote] = useState("");
   const [approving, setApproving] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
@@ -112,7 +115,9 @@ export default function EDocFileDetailPage() {
     try {
       const res = await fetch(`/api/edoc/file/${fileId}`);
       const json = await res.json();
+      if (res.status === 403 && json.code === "FEEDBACK_PENDING") { setFeedbackBlock(json.pending ?? []); return; }
       if (!res.ok) { showToast("error", json.message || "File tidak ditemukan"); return; }
+      setFeedbackBlock(null);
       setFile(json.data);
       setCanWrite(!!json.canWrite);
       setCanDelete(!!json.canDelete);
@@ -254,6 +259,7 @@ export default function EDocFileDetailPage() {
   if (loading) {
     return <div className="flex items-center justify-center py-20 text-slate-400"><Loader2 className="w-6 h-6 animate-spin mr-2" /> Memuat...</div>;
   }
+  if (feedbackBlock) return <div className="max-w-3xl"><PendingFeedbackList appSlug={appSlug} items={feedbackBlock} blocked /></div>;
   if (!file) return null;
 
   return (

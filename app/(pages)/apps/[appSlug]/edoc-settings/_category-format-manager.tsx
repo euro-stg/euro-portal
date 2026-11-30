@@ -18,7 +18,7 @@ const inputCls = "w-full border border-slate-200 rounded-lg px-2.5 py-1.5 text-s
 
 const SEGMENT_TYPES = [
   "LITERAL_TEXT", "SEQUENCE", "CATEGORY_CODE", "CATEGORY_TYPE_CODE",
-  "ORG_DEPT_CODE", "BUSINESS_UNIT_CODE", "MONTH_ROMAN", "YEAR", "REF_MAIN_DOCUMENT_NUMBER",
+  "ORG_DEPT_CODE", "BUSINESS_UNIT_CODE", "MONTH_ROMAN", "YEAR", "REF_MAIN_DOCUMENT_NUMBER", "REVISION",
 ];
 
 // Sequence Scope = nomor urut dihitung terpisah per apa (PER_SUB_DEPARTMENT & PER_BUSINESS_UNIT
@@ -40,6 +40,7 @@ const SEGMENT_INFO: Record<string, { label: string; example: string }> = {
   BUSINESS_UNIT_CODE: { label: "Kode Business Unit file (file wajib pilih tepat 1 BU)", example: "EMC" },
   MONTH_ROMAN: { label: "Bulan approve (angka romawi)", example: "VII" },
   YEAR: { label: "Tahun approve", example: "2026" },
+  REVISION: { label: "Kode revisi (R.00 saat terbit, naik tiap file diganti — untuk SOP, taruh di belakang)", example: "R.00, R.01, ..." },
   REF_MAIN_DOCUMENT_NUMBER: { label: "Rujuk balik ke nomor urut Document Number file ini (khusus MOC)", example: "486 (dari 486/Euromedica/IM/BUS/VII/2026)" },
 };
 

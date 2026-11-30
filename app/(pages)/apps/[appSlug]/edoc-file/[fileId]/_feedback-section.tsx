@@ -16,6 +16,7 @@ export function FeedbackSection({ fileId, uploaderId, locked = false }: { fileId
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [alreadySubmitted, setAlreadySubmitted] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [audience, setAudience] = useState<{ recipients: number; responded: number; pending: number; totalResponses: number } | null>(null);
   const [toast, setToast] = useState<{ variant: "success" | "error"; message: string } | null>(null);
   const toastTimer = useRef<NodeJS.Timeout | null>(null);
   const showToast = (variant: "success" | "error", message: string) => {
@@ -45,8 +46,12 @@ export function FeedbackSection({ fileId, uploaderId, locked = false }: { fileId
       setMe(meRes);
       setFeedback(fbRes.data);
       setAlreadySubmitted(!!fbRes.alreadySubmitted);
+      // Keterserapan (headcount penerima vs terisi) — hanya untuk yang berhak mengelola (server menolak yang lain).
+      if (fbRes.data && (meRes.isSuperadmin || meRes.userId === uploaderId)) {
+        fetch(`/api/edoc/feedback/${fbRes.data.id}/audience`).then((r) => (r.ok ? r.json() : null)).then((a) => setAudience(a)).catch(() => {});
+      }
     } finally { setLoading(false); }
-  }, [fileId]);
+  }, [fileId, uploaderId]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -151,6 +156,18 @@ export function FeedbackSection({ fileId, uploaderId, locked = false }: { fileId
               <Button variant="outline" className="flex items-center gap-2"><Download className="w-4 h-4" /> Export Responses</Button>
             </a>
           </div>
+
+          {audience && (
+            <div className="px-3 py-2.5 bg-amber-50 border border-amber-100 rounded-lg text-sm">
+              <p className="font-medium text-amber-800">
+                Keterserapan: {audience.responded} dari {audience.recipients} penerima sudah mengisi
+                {audience.recipients > 0 && <> ({Math.round((audience.responded / audience.recipients) * 100)}%)</>}
+              </p>
+              <p className="text-xs text-amber-700/80 mt-0.5">
+                Penerima = user aktif yang cocok Kriteria Email Blast file ini · belum mengisi: {audience.pending}. Daftar nama yang belum mengisi ada di sheet &ldquo;Belum Mengisi&rdquo; pada Export Responses.
+              </p>
+            </div>
+          )}
 
           {feedback.questions.length > 0 && (
             <div className="space-y-2">

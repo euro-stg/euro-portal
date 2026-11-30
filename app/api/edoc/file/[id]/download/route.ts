@@ -3,6 +3,7 @@ import { auth } from "@/lib/auth";
 import { unauthorized } from "@/lib/api-auth";
 import db from "@/lib/db/db";
 import { canViewFile, canDownloadProtectedFile, downloadEDocFile, prepareEDocPdfForServe } from "@/lib/edoc";
+import { feedbackBlockFor, feedbackPendingMessage, FEEDBACK_PENDING_CODE } from "@/lib/edoc-feedback";
 
 export async function GET(
   _request: Request,
@@ -14,7 +15,7 @@ export async function GET(
     const userId = session.user.id;
 
     const { id } = await params;
-    const file = await db.eDocFile.findFirst({ where: { id, deletedAt: null }, select: { id: true, fileUrl: true, title: true, folderId: true, status: true, uploadedBy: true, allowDownload: true } });
+    const file = await db.eDocFile.findFirst({ where: { id, deletedAt: null }, select: { id: true, fileUrl: true, title: true, folderId: true, status: true, uploadedBy: true, allowDownload: true, category: { select: { code: true } } } });
     if (!file) return NextResponse.json({ message: "File tidak ditemukan" }, { status: 404 });
 
     // Sebelumnya cuma cek ACL folder biasa — Document Approver yang tidak punya akses ACL
@@ -22,6 +23,9 @@ export async function GET(
     // buka PDF-nya (404 di sini). Dibenerin 2026-09-21 pakai canViewFile yang konsisten
     // dengan gerbang di GET /api/edoc/file/[id].
     if (!(await canViewFile(userId, file))) return NextResponse.json({ message: "File tidak ditemukan" }, { status: 404 });
+    // Feedback wajib SOP (2026-11-30): selama masih ada Feedback SOP yang belum diisi, SOP lain tidak bisa dibuka.
+    const fbBlock = await feedbackBlockFor(userId, { id: file.id, status: file.status, categoryCode: file.category.code });
+    if (fbBlock) return NextResponse.json({ message: feedbackPendingMessage(fbBlock), code: FEEDBACK_PENDING_CODE, pending: fbBlock }, { status: 403 });
     // Izin download per file (2026-10-07) — file yang diproteksi hanya bisa di-download
     // superadmin & Document Approver (2026-10-28); user lain (termasuk uploader) ikut flag
     // ini. Melihat isinya tetap bisa lewat /view (viewer internal).

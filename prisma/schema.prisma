@@ -1153,6 +1153,9 @@ model EDocFile {
   // Edit (gerbangnya sama dengan canEditFileMetadata). File lama ikut false saat migrasi
   // (keputusan user: semua file existing dikunci dulu).
   allowDownload      Boolean @default(false)
+  // Nomor revisi (2026-11-30) — bertambah 1 tiap file yang SUDAH RELEASE diganti (Category SOP); tampil
+  // sebagai segmen REVISION nomor dokumen ("R.00", "R.01", ...). Nomor urut tidak berubah.
+  revisionNo         Int     @default(0)
   documentNumber     String? // null until approved (or typed in manually on a bulk-imported file — see bulkImported)
   mocNumber          String? // null until MOC generated (optional, separate action)
   status             String  @default("DRAFT") // "DRAFT" | "RELEASE" | "REJECTED"
@@ -1496,6 +1499,9 @@ model EDocImPricelistFile {
 model EDocFeedback {
   id        String   @id @default(cuid())
   fileId    String   @unique
+  // Wajib diisi (2026-11-30) — true untuk Feedback yang dibuat saat upload file Category SOP:
+  // penerima blast yang belum mengisi tidak bisa membuka SOP lain (app/lib/edoc-feedback-gate.ts).
+  mandatory Boolean  @default(false)
   createdBy String
   createdAt DateTime @default(now())
 

@@ -11,6 +11,8 @@ import { Modal } from "@/components/ui/modal";
 import { Alert } from "@/components/ui/alert";
 import { MultiSelect, type MultiSelectOption } from "./_edoc-multiselect";
 import { buildFolderTree, type FlatFolder, type FolderTreeNode, FolderTreeSingleSelectBody } from "./_edoc-folder-tree-picker";
+import { PendingFeedbackBanner } from "./_pending-feedback";
+import { FeedbackDraftEditor, type FeedbackDraftQuestion } from "./_feedback-draft";
 import { categoryOrgLevel, orgLevelLabel, orgMatchesLevel, SINGLE_BU_MESSAGE, type CategoryNumbering, isSopCategory, todayWibDate, SOP_VALIDITY_NOTE } from "@/lib/edoc-org-level";
 import { ReplacementEditor, type ReplacementDraft } from "./_im-replacement";
 
@@ -272,6 +274,7 @@ export function EDocApp() {
           selagi daftar file di bawahnya di-scroll, terutama untuk folder isinya banyak
           (mis. hasil Bulk Import). bg-white + z-20 supaya konten di bawahnya tidak
           "menembus" kelihatan pas nempel; top-14 = tinggi navbar (h-14) di app-shell. */}
+      <PendingFeedbackBanner appSlug={appSlug} />
       <div className="sticky top-14 z-20 bg-white pb-2 -mx-4 sm:-mx-6 px-4 sm:px-6 pt-1">
       {/* Business unit banner */}
       {me && me.businessUnits.length > 0 && (
@@ -1273,6 +1276,8 @@ function UploadFileModal({
   // IM lama yang digantikan IM ini (2026-11-05) — hanya Category IM.
   const [replacements, setReplacements] = useState<ReplacementDraft[]>([]);
   const [allowDownload, setAllowDownload] = useState(false);
+  // Soal Feedback dibuat saat upload (2026-11-30) — wajib untuk Category SOP.
+  const [feedbackQuestions, setFeedbackQuestions] = useState<FeedbackDraftQuestion[]>([]);
   const [validityType, setValidityType] = useState("");
   // Default inisiator = user yang sedang upload (bisa diganti).
   const [initiator, setInitiator] = useState<InitiatorValue | null>(null);
@@ -1353,6 +1358,7 @@ function UploadFileModal({
     if (!validityType) { onError("Masa berlaku wajib dipilih (Tetap / Temporer)"); return; }
     if (validityType === "TEMPORER" && !endDate) { onError("End Date wajib diisi untuk dokumen Temporer"); return; }
     if (!file) { onError("File PDF wajib diupload"); return; }
+    if (isSop && feedbackQuestions.length === 0) { onError("Category SOP: Feedback wajib dibuat — tambahkan minimal 1 soal"); return; }
     if (endDate && !obsoleteDestinationFolderId) { onError("Pilih folder tujuan Obsolete jika mengisi end date"); return; }
 
     setSubmitting(true);
@@ -1380,6 +1386,7 @@ function UploadFileModal({
       if (validityType === "TEMPORER" && endDate) fd.append("endDate", endDate);
       if (validityType === "TEMPORER" && obsoleteDestinationFolderId) fd.append("obsoleteDestinationFolderId", obsoleteDestinationFolderId);
       fd.append("allowDownload", String(allowDownload));
+      if (feedbackQuestions.length > 0) fd.append("feedbackQuestions", JSON.stringify(feedbackQuestions));
       if (selectedCategory?.code === "IM" && replacements.length > 0) {
         fd.append("replacements", JSON.stringify(replacements.map((r) => ({ oldFileId: r.candidate.id, obsoleteFolderId: r.obsoleteFolderId || null }))));
       }
@@ -1552,6 +1559,16 @@ function UploadFileModal({
             <ReplacementEditor value={replacements} onChange={setReplacements} newStartDate={startDate || null} />
           </div>
         )}
+
+        <div>
+          <label className={labelCls}>Feedback {isSop ? <span className="text-red-500">*</span> : <span className="text-xs font-normal text-slate-400">(opsional)</span>}</label>
+          <p className="text-xs text-slate-400 mb-2">
+            {isSop
+              ? "Wajib untuk SOP. Penerima email blast (Kriteria Email Blast di atas) harus mengisi Feedback ini sebelum bisa membuka SOP lain. Isi Kriteria Email Blast agar kewajiban berlaku."
+              : "Soal dibuat sekarang, sebelum dokumen masuk antrian approval."}
+          </p>
+          <FeedbackDraftEditor value={feedbackQuestions} onChange={setFeedbackQuestions} onError={onError} />
+        </div>
 
         <div className="flex items-center gap-3 pt-2">
           <Button onClick={submit} disabled={submitting} className="bg-amber-600 hover:bg-amber-700 text-white flex items-center gap-2">

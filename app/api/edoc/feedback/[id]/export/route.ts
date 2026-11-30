@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { unauthorized } from "@/lib/api-auth";
-import { canManageFeedback, generateFeedbackExport } from "@/lib/edoc";
+import { canManageFeedback } from "@/lib/edoc";
+import { generateFeedbackExportWithAudience } from "@/lib/edoc-feedback";
 
 // Export semua response ke Excel — rows = responden, columns = soal.
 export async function GET(
@@ -16,7 +17,7 @@ export async function GET(
     const { allowed } = await canManageFeedback(session.user.id, id);
     if (!allowed) return NextResponse.json({ message: "Forbidden" }, { status: 403 });
 
-    const buffer = await generateFeedbackExport(id);
+    const buffer = await generateFeedbackExportWithAudience(id);
     return new NextResponse(new Uint8Array(buffer), {
       headers: {
         "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

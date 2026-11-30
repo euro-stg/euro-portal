@@ -5,6 +5,7 @@ import db from "@/lib/db/db";
 import { isEDocDocumentApprover, isSuperadmin, deleteEDocFile, canViewFile, canEditFileMetadata, getCategoryNumbering } from "@/lib/edoc";
 import { checkValidity, resolveInitiator } from "@/lib/edoc-file-fields";
 import { categoryOrgLevel, orgLevelLabel, orgMatchesLevel, SINGLE_BU_MESSAGE, isSopCategory } from "@/lib/edoc-org-level";
+import { feedbackBlockFor, feedbackPendingMessage, FEEDBACK_PENDING_CODE } from "@/lib/edoc-feedback";
 
 // DRAFT files are visible only to superadmin, their own uploader, or any Document
 // Approver (flat global pool, bypasses folder ACL — same rule as the pending-approval
@@ -46,6 +47,9 @@ export async function GET(
       canEditFileMetadata(userId, file),
     ]);
     if (!viewable) return NextResponse.json({ message: "File tidak ditemukan" }, { status: 404 });
+    // Feedback wajib SOP (2026-11-30): selama masih ada Feedback SOP yang belum diisi, SOP lain tidak bisa dibuka.
+    const fbBlock = await feedbackBlockFor(userId, { id: file.id, status: file.status, categoryCode: file.category.code });
+    if (fbBlock) return NextResponse.json({ message: feedbackPendingMessage(fbBlock), code: FEEDBACK_PENDING_CODE, pending: fbBlock }, { status: 403 });
 
     // Uploader boleh revisi/hapus selagi file belum lolos approval resmi (requiresNumber=false,
     // atau masih DRAFT/REJECTED — file yang ditolak boleh direvisi & resubmit, lihat
@@ -70,7 +74,7 @@ export async function GET(
     const canDownload = file.allowDownload || superadmin || approver;
 
     return NextResponse.json({
-      data: file, canWrite: canManage, canDelete: canManage, canManageBlast, canEditMetadata, canMove, canDownload,
+      data: file, canWrite: canManage || (approver && file.status === "RELEASE"), canDelete: canManage, canManageBlast, canEditMetadata, canMove, canDownload,
       isDocumentApprover: approver || superadmin,
     });
   } catch (err) {

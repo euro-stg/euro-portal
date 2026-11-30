@@ -2,8 +2,9 @@ import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { unauthorized } from "@/lib/api-auth";
 import db from "@/lib/db/db";
-import { resolveFolderContentAccess, uploadEDocFileToFolder, isSuperadmin, isEDocDocumentApprover, edocExpiryCutoff, getCategoryNumbering } from "@/lib/edoc";
+import { resolveFolderContentAccess, uploadEDocFileToFolder, isSuperadmin, isEDocDocumentApprover, edocExpiryCutoff, getCategoryNumbering, type FeedbackQuestionInput } from "@/lib/edoc";
 import { checkValidity, resolveInitiator } from "@/lib/edoc-file-fields";
+import { parseFeedbackQuestions } from "@/lib/edoc-feedback";
 import { categoryOrgLevel, orgLevelLabel, orgMatchesLevel, SINGLE_BU_MESSAGE, isSopCategory, todayWibDate } from "@/lib/edoc-org-level";
 import { createReplacements, parseReplacementInput, validateReplacements, type ReplacementInput } from "@/lib/im-replacement";
 
@@ -229,6 +230,21 @@ export async function POST(request: Request) {
       return NextResponse.json({ message: "Category SOP: Masa Berlaku harus Tetap" }, { status: 400 });
     }
 
+    // Feedback dibuat saat upload (2026-11-30). Category SOP: wajib, minimal 1 soal, dan jadi
+    // Feedback wajib bagi penerima blast (lihat app/lib/edoc-feedback.ts). Category lain: opsional.
+    let feedbackQuestions: FeedbackQuestionInput[] = [];
+    const feedbackRaw = formData.get("feedbackQuestions") as string | null;
+    if (feedbackRaw) {
+      let parsedFb: unknown;
+      try { parsedFb = JSON.parse(feedbackRaw); } catch { return NextResponse.json({ message: "Data soal Feedback tidak valid" }, { status: 400 }); }
+      const fb = parseFeedbackQuestions(parsedFb);
+      if ("error" in fb) return NextResponse.json({ message: fb.error }, { status: 400 });
+      feedbackQuestions = fb.questions;
+    }
+    if (isSop && feedbackQuestions.length === 0) {
+      return NextResponse.json({ message: "Category SOP: Feedback wajib dibuat — tambahkan minimal 1 soal" }, { status: 400 });
+    }
+
     if (categoryTypeId) {
       const categoryType = await db.eDocCategoryType.findFirst({ where: { id: categoryTypeId, categoryId, deletedAt: null } });
       if (!categoryType) return NextResponse.json({ message: "Category Type tidak sesuai dengan Category" }, { status: 400 });
@@ -320,6 +336,15 @@ export async function POST(request: Request) {
           uploadedBy: userId,
         },
       });
+
+      if (feedbackQuestions.length > 0) {
+        await tx.eDocFeedback.create({
+          data: {
+            fileId: file.id, createdBy: userId, mandatory: isSop,
+            questions: { create: feedbackQuestions.map((q, i) => ({ order: i, type: q.type, questionText: q.questionText, options: q.options })) },
+          },
+        });
+      }
 
       if (uniqueBlastFolderIds.length > 0) {
         await tx.eDocFileBlastFolder.createMany({
