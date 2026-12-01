@@ -1482,7 +1482,7 @@ function UploadFileModal({
         </div>
 
         <div>
-          <label className={labelCls}>Kriteria Email Blast (opsional)</label>
+          <label className={labelCls}>Kriteria Email Blast {isSop ? <span className="text-xs font-normal text-amber-600">(penerima wajib mengisi Feedback)</span> : "(opsional)"}</label>
           <p className="text-xs text-slate-400 mb-2">
             Independen dari Blast folder di atas — kalau nomor dokumen berhasil di-generate, user yang cocok kriteria ini akan
             di-email. Kosongkan semua kalau tidak perlu ada yang di-email.
@@ -1561,7 +1561,7 @@ function UploadFileModal({
         )}
 
         <div>
-          <label className={labelCls}>Feedback {isSop ? <span className="text-red-500">*</span> : <span className="text-xs font-normal text-slate-400">(opsional)</span>}</label>
+          <label className={labelCls}>Feedback {isSop ? <span className="text-red-500">*</span> : selectedCategory ? <span className="text-xs font-normal text-slate-400">(opsional)</span> : <span className="text-xs font-normal text-slate-400">(wajib untuk SOP)</span>}</label>
           <p className="text-xs text-slate-400 mb-2">
             {isSop
               ? "Wajib untuk SOP. Penerima email blast (Kriteria Email Blast di atas) harus mengisi Feedback ini sebelum bisa membuka SOP lain. Isi Kriteria Email Blast agar kewajiban berlaku."
