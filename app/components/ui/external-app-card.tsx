@@ -17,6 +17,15 @@ type Props = {
   compact?: boolean;
 };
 
+/** Semua browser iOS (WebKit, termasuk Chrome/Firefox iPhone & WebView WhatsApp/Teams) dan Safari desktop. */
+function needsSyncPopup(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const ua = navigator.userAgent;
+  const iOS = /iP(hone|ad|od)/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1); // iPadOS mode desktop
+  const desktopSafari = /Safari/.test(ua) && !/Chrome|Chromium|CriOS|FxiOS|Edg|OPR|Android/.test(ua);
+  return iOS || desktopSafari;
+}
+
 export function ExternalAppCard({ app, colorCls: c, iconName, compact }: Props) {
   const Icon = getAppIcon(iconName);
   const [loading, setLoading] = useState(false);
@@ -26,6 +35,12 @@ export function ExternalAppCard({ app, colorCls: c, iconName, compact }: Props) 
     if (loading) return;
     setLoading(true);
     setError(null);
+    // Safari/iPhone (2026-12-01): window.open yang dipanggil SETELAH await fetch diblokir diam-diam karena
+    // jendela "gerakan klik" Safari sangat pendek (~1 dtk) — ikon terasa "tidak merespon" saat sinyal/server
+    // lambat. Jadi di Safari tab dibuka SEKARANG (masih dalam klik), alamat SSO diisi setelah link jadi; kalau
+    // popup tetap diblokir (null), pindah di tab yang sama. Browser lain TIDAK diubah (alur lama di bawah).
+    const safariFlow = needsSyncPopup();
+    const popup = safariFlow ? window.open("", "_blank") : null;
     try {
       const res = await fetch("/api/sso/generate-link", {
         method: "POST",
@@ -33,10 +48,18 @@ export function ExternalAppCard({ app, colorCls: c, iconName, compact }: Props) 
         body: JSON.stringify({ moduleId: app.id }),
       });
       const json = await res.json();
-      if (!res.ok) { setError(json.message ?? "Gagal membuka aplikasi"); return; }
+      if (!res.ok) { popup?.close(); setError(json.message ?? "Gagal membuka aplikasi"); return; }
       window.dispatchEvent(new Event("closeSidebar"));
-      window.open(json.redirectUrl, "_blank", "noopener,noreferrer");
+      if (!safariFlow) {
+        window.open(json.redirectUrl, "_blank", "noopener,noreferrer");
+      } else if (popup) {
+        popup.opener = null;
+        popup.location.href = json.redirectUrl;
+      } else {
+        window.location.href = json.redirectUrl;
+      }
     } catch {
+      popup?.close();
       setError("Gagal menghubungi server");
     } finally {
       setLoading(false);
@@ -55,6 +78,8 @@ export function ExternalAppCard({ app, colorCls: c, iconName, compact }: Props) 
             {loading ? <Loader2 className="w-5 h-5 text-white animate-spin" /> : <Icon className="w-5 h-5 text-white" />}
           </div>
           <p className="text-xs font-medium text-slate-700 leading-tight line-clamp-2">{app.name}</p>
+          {/* Error tampil juga di kartu kecil (2026-12-01) — dulu diam saja sehingga ikon terasa "tidak merespon". */}
+          {error && <p role="alert" className="text-[10px] leading-tight text-red-500 line-clamp-3">{error}</p>}
         </button>
         {app.description && (
           <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-max max-w-[160px] px-2.5 py-1.5 bg-slate-800 text-white text-[11px] rounded-lg opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-20 shadow-lg text-center leading-tight">
