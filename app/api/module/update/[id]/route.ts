@@ -21,6 +21,8 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     const description = String(body.description ?? "").trim() || null;
     const isExternal  = Boolean(body.isExternal ?? false);
     const externalUrl = String(body.externalUrl ?? "").trim() || null;
+    // Sembunyikan dari Dashboard — hanya bermakna untuk type "app".
+    const hideFromLauncher = type === "app" && Boolean(body.hideFromLauncher ?? false);
     // App Induk — lihat catatan yang sama di create/route.ts.
     const appIdRaw = String(body.appId ?? "").trim() || null;
     const appId    = type === "module" ? appIdRaw : null;
@@ -38,7 +40,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
 
     const updated = await prisma.module.update({
       where: { id },
-      data: { name, path, icon, color, group, order, status, type, description, isExternal, externalUrl, appId, updatedAt: new Date() },
+      data: { name, path, icon, color, group, order, status, type, description, isExternal, externalUrl, hideFromLauncher, appId, updatedAt: new Date() },
     });
     return NextResponse.json({ message: "Module berhasil diperbarui", data: updated });
   } catch (err) {

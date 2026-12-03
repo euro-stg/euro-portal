@@ -1,6 +1,7 @@
+import { Fragment } from "react";
 import { redirect } from "next/navigation";
 import { contentToText } from "@/lib/eu-content";
-import { Lock, Layers, Cake, CalendarDays, Megaphone, ThumbsUp, MessageCircle, FileText } from "lucide-react";
+import { Lock, EyeOff, Layers, Cake, CalendarDays, Megaphone, ThumbsUp, MessageCircle, FileText } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { EuLink } from "@/components/ui/eu-link";
@@ -70,8 +71,11 @@ const Home = async () => {
   const allApps = await prisma.module.findMany({
     where: { status: "active", deletedAt: null, type: "app" },
     orderBy: { order: "asc" },
-    select: { id: true, name: true, path: true, icon: true, color: true, description: true, isExternal: true, externalUrl: true },
+    select: { id: true, name: true, path: true, icon: true, color: true, description: true, isExternal: true, externalUrl: true, hideFromLauncher: true },
   });
+  // Icon yang disembunyikan (module aktif tapi tidak tampil di launcher) — hanya untuk tampilan; allApps utuh
+  // tetap dipakai pengecekan akses di bawah (mis. widget Euro Update). Superadmin tetap melihatnya (dengan penanda).
+  const launcherApps = portalRole === "superadmin" ? allApps : allApps.filter((a) => !a.hideFromLauncher);
 
   const accessibleAppIds = portalRole === "superadmin"
     ? new Set(allApps.map((a) => a.id))
@@ -178,22 +182,21 @@ const Home = async () => {
         <div className="flex-1 min-w-0 space-y-4">
 
           {/* Aplikasi card */}
-          {allApps.length > 0 ? (
+          {launcherApps.length > 0 ? (
             <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5">
               <p className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-4">Aplikasi</p>
               <div className="grid grid-cols-4 sm:grid-cols-5 lg:grid-cols-5 xl:grid-cols-7 gap-1">
-                {allApps.map((app) => {
+                {launcherApps.map((app) => {
                   const hasAccess = accessibleAppIds.has(app.id);
                   const c    = getColor(app.color);
                   const Icon = getAppIcon(app.icon);
 
-                  if (hasAccess) {
-                    if (app.isExternal) return <ExternalAppCard key={app.id} app={app} colorCls={c} iconName={app.icon} compact />;
-                    return <InternalAppCard key={app.id} app={app} colorCls={c} iconName={app.icon} compact />;
-                  }
-
-                  return (
-                    <div key={app.id} className="flex flex-col items-center gap-1.5 p-3 rounded-xl opacity-40 cursor-not-allowed select-none text-center">
+                  const card = hasAccess ? (
+                    app.isExternal
+                      ? <ExternalAppCard app={app} colorCls={c} iconName={app.icon} compact />
+                      : <InternalAppCard app={app} colorCls={c} iconName={app.icon} compact />
+                  ) : (
+                    <div className="flex flex-col items-center gap-1.5 p-3 rounded-xl opacity-40 cursor-not-allowed select-none text-center">
                       <div className="w-10 h-10 rounded-xl bg-slate-100 flex items-center justify-center relative">
                         <Icon className="w-5 h-5 text-slate-400" />
                         <div className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-white border border-slate-200 flex items-center justify-center">
@@ -203,6 +206,19 @@ const Home = async () => {
                       <p className="text-xs font-medium text-slate-400 leading-tight line-clamp-2">{app.name}</p>
                     </div>
                   );
+
+                  // Icon yang disembunyikan dari user biasa — hanya superadmin yang sampai sini; beri penanda.
+                  if (app.hideFromLauncher) {
+                    return (
+                      <div key={app.id} className="relative">
+                        {card}
+                        <span title="Tersembunyi — hanya terlihat oleh superadmin" className="absolute top-1 right-1 w-4 h-4 rounded-full bg-amber-100 border border-amber-300 flex items-center justify-center pointer-events-none">
+                          <EyeOff className="w-2.5 h-2.5 text-amber-700" />
+                        </span>
+                      </div>
+                    );
+                  }
+                  return <Fragment key={app.id}>{card}</Fragment>;
                 })}
               </div>
             </div>

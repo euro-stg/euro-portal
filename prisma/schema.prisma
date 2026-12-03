@@ -233,6 +233,9 @@ model Module {
   appId       String? // null = portal; ref ke Module.id dengan type="app"
   isExternal  Boolean   @default(false) // true = apps eksternal, buka via SSO redirect
   externalUrl String? // base URL apps eksternal untuk SSO redirect
+  // Sembunyikan icon dari Dashboard (2026-12-03) — khusus type "app". Module tetap aktif & bisa diakses
+  // (URL langsung, role, SSO tetap jalan), hanya kartunya tidak tampil di launcher dashboard.
+  hideFromLauncher Boolean @default(false)
   group       String?
   order       Int       @default(0)
   status      String    @default("active")

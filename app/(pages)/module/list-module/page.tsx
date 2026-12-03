@@ -23,6 +23,7 @@ type ModuleRow = {
   status: string;
   isExternal: boolean;
   externalUrl: string | null;
+  hideFromLauncher?: boolean;
   appId: string | null;
   createdAt: string;
 };
@@ -42,7 +43,7 @@ function FormField({ label, children, hint }: { label: string; children: React.R
   );
 }
 
-const emptyForm = { id: "", name: "", path: "", type: "module", icon: "", color: "", group: "", order: "0", status: "active", description: "", isExternal: false, externalUrl: "", appId: "" };
+const emptyForm = { id: "", name: "", path: "", type: "module", icon: "", color: "", group: "", order: "0", status: "active", description: "", isExternal: false, externalUrl: "", hideFromLauncher: false, appId: "" };
 type FormShape = typeof emptyForm;
 
 function FormContent({
@@ -104,6 +105,15 @@ function FormContent({
                 <span className="text-sm text-slate-700">Aplikasi Eksternal (SSO)</span>
               </label>
               <p className="text-xs text-slate-400">Centang jika aplikasi ini di luar portal dan butuh redirect SSO</p>
+            </FormField>
+            <FormField label="Tampilan Dashboard">
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" checked={form.hideFromLauncher}
+                  onChange={(e) => setForm((p) => ({ ...p, hideFromLauncher: e.target.checked }))}
+                  className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500" />
+                <span className="text-sm text-slate-700">Sembunyikan icon dari Dashboard</span>
+              </label>
+              <p className="text-xs text-slate-400">Aplikasi tetap aktif dan bisa dibuka lewat link/URL langsung, tetapi iconnya tidak tampil di Dashboard untuk siapa pun.</p>
             </FormField>
             {form.isExternal && (
               <FormField label="URL Aplikasi Eksternal" hint="URL halaman SSO di apps eksternal, cth: https://lms.euromedica.co.id/sso">
@@ -203,7 +213,7 @@ export default function ListModulePage() {
   const closeEdit   = () => { setEditOpen(false);   setSaving(false); setFormError(null); setForm(emptyForm); };
 
   const openEdit = async (row: ModuleRow) => {
-    setForm({ id: row.id, name: row.name, path: row.path, type: row.type ?? "module", icon: row.icon ?? "", color: row.color ?? "", group: row.group ?? "", order: String(row.order), status: row.status, description: row.description ?? "", isExternal: row.isExternal ?? false, externalUrl: row.externalUrl ?? "", appId: row.appId ?? "" });
+    setForm({ id: row.id, name: row.name, path: row.path, type: row.type ?? "module", icon: row.icon ?? "", color: row.color ?? "", group: row.group ?? "", order: String(row.order), status: row.status, description: row.description ?? "", isExternal: row.isExternal ?? false, externalUrl: row.externalUrl ?? "", hideFromLauncher: row.hideFromLauncher ?? false, appId: row.appId ?? "" });
     setFormError(null); setEditOpen(true);
   };
 
@@ -214,6 +224,7 @@ export default function ListModulePage() {
     description: form.description.trim() || null,
     isExternal: form.type === "app" ? form.isExternal : false,
     externalUrl: (form.type === "app" && form.isExternal) ? (form.externalUrl.trim() || null) : null,
+    hideFromLauncher: form.type === "app" ? form.hideFromLauncher : false,
     appId: form.type === "module" ? (form.appId || null) : null,
   });
 
@@ -337,6 +348,9 @@ export default function ListModulePage() {
                     <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium capitalize ${
                       row.status === "active" ? "bg-green-50 text-green-700 border border-green-200" : "bg-red-50 text-red-600 border border-red-200"
                     }`}>{row.status}</span>
+                    {row.hideFromLauncher && (
+                      <span title="Aktif, tetapi iconnya disembunyikan dari Dashboard" className="ml-1.5 inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-amber-50 text-amber-700 border border-amber-200">Tersembunyi</span>
+                    )}
                   </td>
                   <td className="px-3 py-3 text-xs text-slate-500 whitespace-nowrap">{formatDate(row.createdAt)}</td>
                   <td className="px-3 py-3">
