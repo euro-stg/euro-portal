@@ -49,6 +49,7 @@ export default function SsdLetterListPage() {
   const [totalPages, setTotalPages] = useState(1);
   const [total, setTotal] = useState(0);
   const [mine, setMine] = useState(false);
+  const [canCreate, setCanCreate] = useState(false);
   const [filters, setFilters] = useState({ search: "", status: "" });
   const searchTimer = useRef<NodeJS.Timeout | null>(null);
   const [searchInput, setSearchInput] = useState("");
@@ -72,6 +73,13 @@ export default function SsdLetterListPage() {
   }, [page, filters, mine]);
 
   useEffect(() => { void load(1, filters.search, filters.status, mine); }, [filters.status, mine]);
+
+  useEffect(() => {
+    fetch("/api/ssd/org-admin/me")
+      .then((r) => r.json())
+      .then((j) => setCanCreate(!!j?.data))
+      .catch(() => {});
+  }, []);
 
   const handleSearch = (val: string) => {
     setSearchInput(val);
@@ -105,6 +113,7 @@ export default function SsdLetterListPage() {
               Surat Saya
             </button>
           </div>
+          {canCreate && (
           <Button
             onClick={() => router.push(`/apps/${appSlug}/letter/new`)}
             className="flex items-center gap-2 bg-violet-600 hover:bg-violet-700 text-white"
@@ -112,7 +121,12 @@ export default function SsdLetterListPage() {
             <Plus className="w-4 h-4" />
             Buat Surat
           </Button>
+          )}
         </div>
+      </div>
+
+      <div className="mb-4 rounded-lg border border-blue-100 bg-blue-50 px-4 py-2.5 text-xs text-blue-700">
+        Catatan: surat ditampilkan berdasarkan organisasi. Admin organisasi hanya dapat melihat surat dari organisasinya (dan surat yang ia buat sendiri).
       </div>
 
       {/* Filter */}
@@ -153,7 +167,7 @@ export default function SsdLetterListPage() {
         <div className="bg-white rounded-xl border border-dashed border-slate-200 p-16 text-center">
           <FileSignature className="w-10 h-10 text-slate-300 mx-auto mb-3" />
           <p className="font-semibold text-slate-500">Belum ada surat</p>
-          <p className="text-slate-400 text-sm mt-1">Klik &ldquo;Buat Surat&rdquo; untuk membuat surat baru</p>
+          {canCreate && <p className="text-slate-400 text-sm mt-1">Klik &ldquo;Buat Surat&rdquo; untuk membuat surat baru</p>}
         </div>
       ) : (
         <div className="space-y-2">

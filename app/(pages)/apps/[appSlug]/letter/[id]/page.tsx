@@ -212,7 +212,7 @@ export default function LetterDetailPage() {
 
       {/* Action buttons */}
       <div className="flex items-center gap-2 mb-6 flex-wrap">
-        {letter.status === "DRAFT" && (
+        {letter.status === "DRAFT" && isOwner && (
           <Button
             onClick={handleSubmit}
             disabled={submitting}
@@ -246,7 +246,7 @@ export default function LetterDetailPage() {
             <Upload className="w-4 h-4" /> Upload File Final
           </Button>
         )}
-        {letter.status === "DRAFT" && (
+        {letter.status === "DRAFT" && isOwner && (
           <Button
             variant="outline"
             onClick={() => router.push(`/apps/${appSlug}/letter/${id}/edit`)}
