@@ -27,6 +27,7 @@ export default function NewLetterPage() {
   const [uploading,   setUploading]   = useState(false);
   const [toast, setToast] = useState<{ variant: "success" | "error"; message: string } | null>(null);
   const toastTimer = useRef<NodeJS.Timeout | null>(null);
+  const [errors, setErrors] = useState<Record<string, string>>({});
 
   const [form, setForm] = useState({
     title: "", tujuan: "", categoryId: "", companyId: "", picId: "", fileDraft: "",
@@ -65,22 +66,30 @@ export default function NewLetterPage() {
       )
     : users;
 
+  const clearError = (k: string) => setErrors((e) => (e[k] ? { ...e, [k]: "" } : e));
+
+  const validate = () => {
+    const e: Record<string, string> = {};
+    if (!form.title.trim())  e.title = "Perihal wajib diisi";
+    if (!form.categoryId)    e.categoryId = "Kategori wajib dipilih";
+    if (!form.companyId)     e.companyId = "Perusahaan wajib dipilih";
+    if (selectedCategory?.hasDraft && !form.fileDraft) e.fileDraft = "File draft wajib diupload";
+    setErrors(e);
+    return Object.keys(e).length === 0;
+  };
+
   const doSave = async (fileDraftPath: string) => {
-    const current = { ...form, fileDraft: fileDraftPath };
-    if (!current.title.trim())  { showToast("error", "Perihal wajib diisi"); return; }
-    if (!current.categoryId)    { showToast("error", "Pilih kategori"); return; }
-    if (!current.companyId)     { showToast("error", "Pilih perusahaan"); return; }
     setSubmitting(true);
     try {
       const res = await fetch("/api/ssd/letter", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          title: current.title,
-          tujuan: current.tujuan || null,
-          picId: current.picId || null,
-          categoryId: current.categoryId,
-          companyId: current.companyId,
+          title: form.title,
+          tujuan: form.tujuan || null,
+          picId: form.picId || null,
+          categoryId: form.categoryId,
+          companyId: form.companyId,
           fileDraft: fileDraftPath || null,
         }),
       });
@@ -91,9 +100,6 @@ export default function NewLetterPage() {
   };
 
   const handleFileSelect = async (file: File) => {
-    if (!form.title.trim())   { showToast("error", "Isi Perihal terlebih dahulu"); return; }
-    if (!form.categoryId)     { showToast("error", "Pilih kategori terlebih dahulu"); return; }
-    if (!form.companyId)      { showToast("error", "Pilih perusahaan terlebih dahulu"); return; }
     if (file.size > 10 * 1024 * 1024) { showToast("error", "File maksimal 10MB"); return; }
     setDraftFile(file);
     setUploading(true);
@@ -104,14 +110,16 @@ export default function NewLetterPage() {
       const res = await fetch("/api/ssd/upload", { method: "POST", body: fd });
       const json = await res.json();
       if (!res.ok) { showToast("error", json.message || "Upload gagal"); setDraftFile(null); return; }
-      await doSave(json.path);
+      // Upload hanya mengisi form — surat baru tersimpan saat user klik "Simpan sebagai Draft".
+      setForm((f) => ({ ...f, fileDraft: json.path }));
+      clearError("fileDraft");
     } finally { setUploading(false); }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (selectedCategory?.hasDraft) { showToast("error", "Upload file draft terlebih dahulu"); return; }
-    await doSave("");
+    if (uploading || !validate()) return;
+    await doSave(form.fileDraft);
   };
 
   if (loading) {
@@ -133,7 +141,7 @@ export default function NewLetterPage() {
       {/* Header */}
       <div className="flex items-center gap-3 mb-6">
         <button
-          onClick={() => router.back()}
+          onClick={() => router.push(`/apps/${appSlug}/letter`)}
           className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 transition-colors"
         >
           <ArrowLeft className="w-4 h-4" />
@@ -175,26 +183,28 @@ export default function NewLetterPage() {
             <select
               className={inputCls}
               value={form.categoryId}
-              onChange={(e) => setForm((f) => ({ ...f, categoryId: e.target.value, fileDraft: "" }))}
+              onChange={(e) => { clearError("categoryId"); setForm((f) => ({ ...f, categoryId: e.target.value, fileDraft: "" })); }}
             >
               <option value="">Pilih kategori...</option>
               {categories.map((c) => (
                 <option key={c.id} value={c.id}>{c.code} — {c.name}</option>
               ))}
             </select>
+            {errors.categoryId && <p className="mt-1 text-xs text-red-600">{errors.categoryId}</p>}
           </div>
           <div>
             <label className={labelCls}>Perusahaan <span className="text-red-500">*</span></label>
             <select
               className={inputCls}
               value={form.companyId}
-              onChange={(e) => setForm((f) => ({ ...f, companyId: e.target.value }))}
+              onChange={(e) => { clearError("companyId"); setForm((f) => ({ ...f, companyId: e.target.value })); }}
             >
               <option value="">Pilih perusahaan...</option>
               {companies.map((c) => (
                 <option key={c.id} value={c.id}>{c.code} — {c.name}</option>
               ))}
             </select>
+            {errors.companyId && <p className="mt-1 text-xs text-red-600">{errors.companyId}</p>}
           </div>
         </div>
 
@@ -205,8 +215,10 @@ export default function NewLetterPage() {
             className={inputCls}
             placeholder="Contoh: Undangan Rapat Koordinasi Q3 2026"
             value={form.title}
-            onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
+            aria-invalid={!!errors.title}
+            onChange={(e) => { clearError("title"); setForm((f) => ({ ...f, title: e.target.value })); }}
           />
+          {errors.title && <p className="mt-1 text-xs text-red-600">{errors.title}</p>}
         </div>
 
         {/* Row 3: Tujuan + PIC */}
@@ -308,6 +320,7 @@ export default function NewLetterPage() {
                 {uploading ? "Mengupload..." : "Klik untuk upload file draft"}
               </button>
             )}
+            {errors.fileDraft && <p className="mt-1 text-xs text-red-600">{errors.fileDraft}</p>}
           </div>
         )}
 
@@ -321,7 +334,7 @@ export default function NewLetterPage() {
             {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
             {submitting ? "Menyimpan..." : "Simpan sebagai Draft"}
           </Button>
-          <Button type="button" variant="outline" onClick={() => router.back()}>
+          <Button type="button" variant="outline" onClick={() => router.push(`/apps/${appSlug}/letter`)}>
             Batal
           </Button>
         </div>

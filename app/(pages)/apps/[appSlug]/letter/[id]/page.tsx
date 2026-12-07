@@ -50,8 +50,9 @@ const STATUS_COLOR: Record<string, string> = {
   REJECTED: "bg-red-50 text-red-700",
   DONE: "bg-emerald-50 text-emerald-700",
 };
+const MIN_REJECT_NOTE = 10;
 const ACTION_LABEL: Record<string, string> = {
-  CREATED: "Dibuat", SUBMITTED: "Diajukan", APPROVED: "Disetujui",
+  CREATED: "Dibuat", UPDATED: "Diubah", SUBMITTED: "Diajukan", APPROVED: "Disetujui",
   APPROVED_STEP: "Step Disetujui", REJECTED: "Ditolak", DONE: "Selesai",
 };
 
@@ -107,8 +108,8 @@ export default function LetterDetailPage() {
 
   const handleApprove = async () => {
     if (!approveModal) return;
-    if (approveModal.action === "REJECTED" && !approveNote.trim()) {
-      showToast("error", "Catatan penolakan wajib diisi"); return;
+    if (approveModal.action === "REJECTED" && approveNote.trim().length < MIN_REJECT_NOTE) {
+      showToast("error", `Alasan penolakan minimal ${MIN_REJECT_NOTE} karakter`); return;
     }
     setApproving(true);
     try {
@@ -450,7 +451,7 @@ export default function LetterDetailPage() {
             <p className="text-sm text-slate-600">
               {approveModal.action === "APPROVED"
                 ? `Anda akan menyetujui surat "${letter.title}" pada step ${letter.approval?.currentStep}: ${activeStep?.label}.`
-                : `Anda akan menolak surat "${letter.title}". Catatan penolakan wajib diisi.`
+                : `Anda akan menolak surat "${letter.title}". Alasan penolakan wajib diisi (minimal ${MIN_REJECT_NOTE} karakter).`
               }
             </p>
             <div>
@@ -463,11 +464,16 @@ export default function LetterDetailPage() {
                 value={approveNote}
                 onChange={(e) => setApproveNote(e.target.value)}
               />
+              {approveModal.action === "REJECTED" && (
+                <p className={`mt-1 text-xs ${approveNote.trim().length < MIN_REJECT_NOTE ? "text-red-600" : "text-slate-400"}`}>
+                  {approveNote.trim().length}/{MIN_REJECT_NOTE} karakter minimal
+                </p>
+              )}
             </div>
             <div className="flex gap-2">
               <Button
                 onClick={() => void handleApprove()}
-                disabled={approving}
+                disabled={approving || (approveModal.action === "REJECTED" && approveNote.trim().length < MIN_REJECT_NOTE)}
                 className={`flex-1 text-white flex items-center justify-center gap-2 ${
                   approveModal.action === "APPROVED"
                     ? "bg-emerald-600 hover:bg-emerald-700"

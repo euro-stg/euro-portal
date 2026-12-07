@@ -28,6 +28,8 @@ export default function EditLetterPage() {
   const [uploading,   setUploading]   = useState(false);
   const [toast, setToast] = useState<{ variant: "success" | "error"; message: string } | null>(null);
   const toastTimer = useRef<NodeJS.Timeout | null>(null);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const clearError = (k: string) => setErrors((e) => (e[k] ? { ...e, [k]: "" } : e));
 
   const [form, setForm] = useState({
     title: "", tujuan: "", categoryId: "", companyId: "", picId: "", fileDraft: "",
@@ -94,6 +96,7 @@ export default function EditLetterPage() {
       const json = await res.json();
       if (!res.ok) { showToast("error", json.message || "Upload gagal"); setDraftFile(null); return; }
       setForm((f) => ({ ...f, fileDraft: json.path }));
+      clearError("fileDraft");
     } finally { setUploading(false); }
   };
 
@@ -111,10 +114,13 @@ export default function EditLetterPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.title.trim())    { showToast("error", "Perihal wajib diisi"); return; }
-    if (!form.categoryId)      { showToast("error", "Pilih kategori"); return; }
-    if (!form.companyId)       { showToast("error", "Pilih perusahaan"); return; }
-    if (selectedCategory?.hasDraft && !form.fileDraft) { showToast("error", "Upload file draft terlebih dahulu"); return; }
+    const errs: Record<string, string> = {};
+    if (!form.title.trim())    errs.title = "Perihal wajib diisi";
+    if (!form.categoryId)      errs.categoryId = "Kategori wajib dipilih";
+    if (!form.companyId)       errs.companyId = "Perusahaan wajib dipilih";
+    if (selectedCategory?.hasDraft && !form.fileDraft) errs.fileDraft = "File draft wajib diupload";
+    setErrors(errs);
+    if (Object.keys(errs).length > 0) return;
 
     setSubmitting(true);
     try {
@@ -203,7 +209,7 @@ export default function EditLetterPage() {
             <select
               className={`${inputCls} disabled:bg-slate-50 disabled:text-slate-500 disabled:cursor-not-allowed`}
               value={form.categoryId}
-              onChange={(e) => setForm((f) => ({ ...f, categoryId: e.target.value }))}
+              onChange={(e) => { clearError("categoryId"); setForm((f) => ({ ...f, categoryId: e.target.value })); }}
               disabled={!!form.fileDraft}
             >
               <option value="">Pilih kategori...</option>
@@ -214,19 +220,21 @@ export default function EditLetterPage() {
             {!!form.fileDraft && (
               <p className="mt-1 text-xs text-amber-600">Hapus file draft terlebih dahulu untuk mengganti kategori</p>
             )}
+            {errors.categoryId && <p className="mt-1 text-xs text-red-600">{errors.categoryId}</p>}
           </div>
           <div>
             <label className={labelCls}>Perusahaan <span className="text-red-500">*</span></label>
             <select
               className={inputCls}
               value={form.companyId}
-              onChange={(e) => setForm((f) => ({ ...f, companyId: e.target.value }))}
+              onChange={(e) => { clearError("companyId"); setForm((f) => ({ ...f, companyId: e.target.value })); }}
             >
               <option value="">Pilih perusahaan...</option>
               {companies.map((c) => (
                 <option key={c.id} value={c.id}>{c.code} — {c.name}</option>
               ))}
             </select>
+            {errors.companyId && <p className="mt-1 text-xs text-red-600">{errors.companyId}</p>}
           </div>
         </div>
 
@@ -237,8 +245,9 @@ export default function EditLetterPage() {
             className={inputCls}
             placeholder="Contoh: Undangan Rapat Koordinasi Q3 2026"
             value={form.title}
-            onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
+            onChange={(e) => { clearError("title"); setForm((f) => ({ ...f, title: e.target.value })); }}
           />
+          {errors.title && <p className="mt-1 text-xs text-red-600">{errors.title}</p>}
         </div>
 
         {/* Row 3: Tujuan + PIC */}
@@ -340,6 +349,7 @@ export default function EditLetterPage() {
                 {uploading ? "Mengupload..." : "Klik untuk upload file draft"}
               </button>
             )}
+            {errors.fileDraft && <p className="mt-1 text-xs text-red-600">{errors.fileDraft}</p>}
           </div>
         )}
 

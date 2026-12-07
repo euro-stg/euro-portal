@@ -92,7 +92,7 @@ export async function PATCH(
     if (fileDraft && !isAcceptableDraftPath(fileDraft, session.user.id, letter.fileDraft))
       return NextResponse.json({ message: "File draft tidak valid — unggah ulang file draft" }, { status: 400 });
 
-    const data = await db.ssdLetter.update({
+    const [data] = await db.$transaction([db.ssdLetter.update({
       where: { id },
       data: {
         ...(title        ? { title: title.trim() }         : {}),
@@ -103,7 +103,10 @@ export async function PATCH(
         ...(fileDraft !== undefined ? { fileDraft: fileDraft || null } : {}),
         updatedAt: new Date(),
       },
-    });
+    }),
+    db.ssdActivity.create({
+      data: { letterId: id, userId: session.user.id, action: "UPDATED", note: "Draft surat diubah" },
+    })]);
     return NextResponse.json({ data });
   } catch (err) {
     console.error(err);

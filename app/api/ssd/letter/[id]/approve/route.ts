@@ -20,6 +20,9 @@ export async function POST(
     if (!action || !["APPROVED", "REJECTED"].includes(action))
       return NextResponse.json({ message: "Action harus APPROVED atau REJECTED" }, { status: 400 });
 
+    if (action === "REJECTED" && (note ?? "").trim().length < 10)
+      return NextResponse.json({ message: "Alasan penolakan minimal 10 karakter" }, { status: 400 });
+
     const approval = await db.ssdApproval.findUnique({
       where: { letterId },
       include: { steps: { orderBy: { step: "asc" } } },
