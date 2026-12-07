@@ -31,7 +31,7 @@ export async function isSsdApprover(userId: string): Promise<boolean> {
  * the given user is allowed to see:
  *   - superadmin → no restriction
  *   - approver (matches active template step) → no restriction
- *   - SSD org admin → all letters milik org yang di-assign
+ *   - SSD org admin → all letters milik org yang di-assign + surat buatannya sendiri
  *   - user lain → hanya surat sendiri (requestedBy)
  */
 export async function ssdLetterScopeFilter(userId: string): Promise<object> {
@@ -52,7 +52,8 @@ export async function ssdLetterScopeFilter(userId: string): Promise<object> {
     select: { organizationId: true },
   });
 
-  if (orgAdmin) return { organizationId: orgAdmin.organizationId };
+  // Surat organisasinya + surat buatannya sendiri (surat lama bisa berorganisasi kosong, tetap milik pembuatnya).
+  if (orgAdmin) return { OR: [{ organizationId: orgAdmin.organizationId }, { requestedBy: userId }] };
 
   // Fallback: hanya surat sendiri
   return { requestedBy: userId };
@@ -115,7 +116,13 @@ const stepMatches = (s: { jobPositionId: string | null; organizationId: string |
  */
 export async function canAccessSsdLetter(userId: string, letterId: string): Promise<boolean> {
   const scope = await ssdLetterScopeFilter(userId);
-  const hit = await db.ssdLetter.findFirst({ where: { id: letterId, deletedAt: null, OR: [scope, { requestedBy: userId }] }, select: { id: true } });
+  // `{}` di dalam OR TIDAK berarti "semua" di Prisma — hasilnya kosong. Superadmin & approver (cakupan `{}`)
+  // dulu jadi "Tidak ditemukan" di semua surat (bug sejak 2026-11-18); cakupan kosong dicek TANPA OR.
+  const unrestricted = Object.keys(scope).length === 0;
+  const hit = await db.ssdLetter.findFirst({
+    where: { id: letterId, deletedAt: null, ...(unrestricted ? {} : { OR: [scope, { requestedBy: userId }] }) },
+    select: { id: true },
+  });
   if (hit) return true;
   const letter = await db.ssdLetter.findFirst({ where: { id: letterId, deletedAt: null }, select: { id: true } });
   if (!letter) return false;
