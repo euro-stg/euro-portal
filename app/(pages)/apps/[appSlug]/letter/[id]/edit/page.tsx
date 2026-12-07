@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { FileSignature, Upload, Loader2, ArrowLeft, X, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Alert } from "@/components/ui/alert";
+import { ModalDelete } from "@/components/ui/modalDelete";
 
 type Category   = { id: string; code: string; name: string; hasDraft: boolean };
 type Company    = { id: string; code: string; name: string };
@@ -96,6 +97,7 @@ export default function EditLetterPage() {
     } finally { setUploading(false); }
   };
 
+  const [confirmRemoveFile, setConfirmRemoveFile] = useState(false);
   const handleRemoveFile = async () => {
     const path = form.fileDraft;
     setDraftFile(null);
@@ -144,6 +146,12 @@ export default function EditLetterPage() {
 
   return (
     <div>
+      <ModalDelete
+        open={confirmRemoveFile} onClose={() => setConfirmRemoveFile(false)}
+        title="Hapus File Draft"
+        message="File draft akan dihapus dari penyimpanan dan tidak bisa dikembalikan. Anda perlu mengunggah file baru."
+        onConfirm={() => { setConfirmRemoveFile(false); void handleRemoveFile(); }}
+      />
       {toast && (
         <div className="fixed top-16 right-4 z-50 min-w-72">
           <Alert variant={toast.variant} message={toast.message} />
@@ -315,7 +323,7 @@ export default function EditLetterPage() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => void handleRemoveFile()}
+                  onClick={() => setConfirmRemoveFile(true)}
                   className="p-1 text-green-600 hover:text-red-500 transition-colors"
                 >
                   <X className="w-4 h-4" />

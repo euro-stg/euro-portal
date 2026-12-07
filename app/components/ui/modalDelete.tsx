@@ -9,9 +9,14 @@ type Props = {
   onClose: () => void;
   onConfirm: () => void;
   loading?: boolean;
+  /** Opsional — default: "Hapus Data" / "Apakah Anda yakin?" / "Data yang dihapus tidak dapat dikembalikan." */
+  title?: string;
+  heading?: string;
+  message?: string;
+  confirmLabel?: string;
 };
 
-export function ModalDelete({ open, onClose, onConfirm, loading }: Props) {
+export function ModalDelete({ open, onClose, onConfirm, loading, title = "Hapus Data", heading = "Apakah Anda yakin?", message = "Data yang dihapus tidak dapat dikembalikan.", confirmLabel = "Hapus" }: Props) {
   useEffect(() => {
     const handleEsc = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
     if (open) document.addEventListener("keydown", handleEsc);
@@ -30,7 +35,7 @@ export function ModalDelete({ open, onClose, onConfirm, loading }: Props) {
       <div className="fixed inset-0 bg-black/30 backdrop-blur-[2px]" onClick={onClose} />
       <div className="relative bg-white rounded-2xl shadow-xl w-full max-w-sm">
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
-          <h3 className="font-semibold text-slate-800 text-base">Hapus Data</h3>
+          <h3 className="font-semibold text-slate-800 text-base">{title}</h3>
           <button onClick={onClose} className="text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors p-1.5 rounded-lg">
             <X className="w-4 h-4" />
           </button>
@@ -41,14 +46,14 @@ export function ModalDelete({ open, onClose, onConfirm, loading }: Props) {
               <AlertTriangle className="w-5 h-5 text-red-500" />
             </div>
             <div>
-              <p className="text-sm font-medium text-slate-800">Apakah Anda yakin?</p>
-              <p className="text-sm text-slate-500 mt-0.5">Data yang dihapus tidak dapat dikembalikan.</p>
+              <p className="text-sm font-medium text-slate-800">{heading}</p>
+              <p className="text-sm text-slate-500 mt-0.5">{message}</p>
             </div>
           </div>
           <div className="flex justify-end gap-2 mt-6">
             <Button variant="ghost" type="button" onClick={onClose}>Batal</Button>
             <Button variant="danger" type="button" onClick={onConfirm} disabled={loading}>
-              {loading ? "Menghapus..." : "Hapus"}
+              {loading ? "Menghapus..." : confirmLabel}
             </Button>
           </div>
         </div>

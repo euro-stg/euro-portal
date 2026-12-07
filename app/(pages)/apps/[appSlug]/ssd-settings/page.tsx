@@ -8,6 +8,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Alert } from "@/components/ui/alert";
 import { Modal } from "@/components/ui/modal";
+import { ModalDelete } from "@/components/ui/modalDelete";
 
 type Category = { id: string; code: string; name: string; hasDraft: boolean; order: number; status: string };
 type Step = { step: number; label: string; jobPositionId?: string; jobPositionName?: string; organizationId?: string; organizationName?: string; branchId?: string; branchName?: string };
@@ -80,6 +81,8 @@ export default function SsdSettingsPage() {
 
 // ===== Category Tab =====
 function CategoryTab({ showToast }: { showToast: (v: "success" | "error", m: string) => void }) {
+  const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [data, setData] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
   const [modal, setModal] = useState(false);
@@ -122,6 +125,12 @@ function CategoryTab({ showToast }: { showToast: (v: "success" | "error", m: str
 
   return (
     <div>
+      <ModalDelete
+        open={!!deleteTarget} loading={deleting} onClose={() => setDeleteTarget(null)}
+        title="Hapus Kategori"
+        message={`Kategori "${deleteTarget?.name ?? ""}" akan dihapus. Kategori yang sudah dipakai surat tidak bisa dihapus.`}
+        onConfirm={async () => { if (!deleteTarget) return; setDeleting(true); await handleDelete(deleteTarget.id); setDeleting(false); setDeleteTarget(null); }}
+      />
       <div className="flex items-center justify-between mb-4">
         <p className="text-sm text-slate-500">{data.length} kategori</p>
         <div className="flex gap-2">
@@ -162,7 +171,7 @@ function CategoryTab({ showToast }: { showToast: (v: "success" | "error", m: str
                     <span className={`text-xs px-2 py-0.5 rounded-full ${row.status === "active" ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-500"}`}>{row.status}</span>
                   </td>
                   <td className="px-4 py-3 text-right">
-                    <button onClick={() => handleDelete(row.id)} className="p-1.5 rounded text-slate-400 hover:text-red-500 hover:bg-red-50 transition-colors">
+                    <button onClick={() => setDeleteTarget({ id: row.id, name: row.name })} className="p-1.5 rounded text-slate-400 hover:text-red-500 hover:bg-red-50 transition-colors">
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   </td>
@@ -205,6 +214,8 @@ function CategoryTab({ showToast }: { showToast: (v: "success" | "error", m: str
 
 // ===== Template Tab =====
 function TemplateTab({ showToast }: { showToast: (v: "success" | "error", m: string) => void }) {
+  const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [data, setData] = useState<Template[]>([]);
   const [loading, setLoading] = useState(true);
   const [modal, setModal] = useState(false);
@@ -279,6 +290,12 @@ function TemplateTab({ showToast }: { showToast: (v: "success" | "error", m: str
 
   return (
     <div>
+      <ModalDelete
+        open={!!deleteTarget} loading={deleting} onClose={() => setDeleteTarget(null)}
+        title="Hapus Template Approval"
+        message={`Template "${deleteTarget?.name ?? ""}" akan dihapus dan tidak bisa dikembalikan.`}
+        onConfirm={async () => { if (!deleteTarget) return; setDeleting(true); await handleDelete(deleteTarget.id); setDeleting(false); setDeleteTarget(null); }}
+      />
       <div className="flex items-center justify-between mb-4">
         <p className="text-sm text-slate-500">{data.length} template</p>
         <div className="flex gap-2">
@@ -313,7 +330,7 @@ function TemplateTab({ showToast }: { showToast: (v: "success" | "error", m: str
                       Aktifkan
                     </button>
                   )}
-                  <button onClick={() => handleDelete(tmpl.id)}
+                  <button onClick={() => setDeleteTarget({ id: tmpl.id, name: tmpl.name })}
                     className="p-1.5 rounded text-slate-400 hover:text-red-500 hover:bg-red-50 transition-colors">
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -408,6 +425,8 @@ function TemplateTab({ showToast }: { showToast: (v: "success" | "error", m: str
 
 // ===== Org Admin Tab =====
 function OrgAdminTab({ showToast }: { showToast: (v: "success" | "error", m: string) => void }) {
+  const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [data, setData]       = useState<OrgAdmin[]>([]);
   const [orgs, setOrgs]       = useState<OrgOption[]>([]);
   const [users, setUsers]     = useState<UserOption[]>([]);
@@ -464,6 +483,12 @@ function OrgAdminTab({ showToast }: { showToast: (v: "success" | "error", m: str
 
   return (
     <div>
+      <ModalDelete
+        open={!!deleteTarget} loading={deleting} onClose={() => setDeleteTarget(null)}
+        title="Hapus Admin SSD"
+        message={`Penugasan "${deleteTarget?.name ?? ""}" akan dihapus. User ini tidak lagi bisa membuat surat dan tidak melihat surat organisasinya.`}
+        onConfirm={async () => { if (!deleteTarget) return; setDeleting(true); await handleRemove(deleteTarget.id); setDeleting(false); setDeleteTarget(null); }}
+      />
       <div className="flex items-center justify-between mb-4">
         <p className="text-sm text-slate-500">{data.length} admin ter-assign</p>
         <div className="flex gap-2">
@@ -511,7 +536,7 @@ function OrgAdminTab({ showToast }: { showToast: (v: "success" | "error", m: str
                       : <span className="text-xs px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 font-medium">Org</span>}
                   </td>
                   <td className="px-4 py-3 text-right">
-                    <button onClick={() => handleRemove(row.id)} className="p-1.5 rounded text-slate-400 hover:text-red-500 hover:bg-red-50 transition-colors">
+                    <button onClick={() => setDeleteTarget({ id: row.id, name: row.user.name ?? row.user.employeeId })} className="p-1.5 rounded text-slate-400 hover:text-red-500 hover:bg-red-50 transition-colors">
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   </td>
