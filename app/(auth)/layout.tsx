@@ -1,5 +1,6 @@
 import { auth } from "@/lib/auth";
 import { redirect } from "next/navigation";
+import { AiAgentGuard } from "@/components/ai-agent-guard";
 
 export default async function AuthLayout({
   children,
@@ -12,5 +13,10 @@ export default async function AuthLayout({
     redirect("/");
   }
 
-  return <>{children}</>;
+  return (
+    <>
+      <AiAgentGuard />
+      {children}
+    </>
+  );
 }
