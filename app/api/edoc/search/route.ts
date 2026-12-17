@@ -1,3 +1,4 @@
+import { getBlastInfoForFiles } from "@/lib/edoc-blast-info";
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { unauthorized } from "@/lib/api-auth";
@@ -96,8 +97,9 @@ export async function GET(request: Request) {
         return (blastFolderIdsByFile.get(f.id) ?? []).some((bid) => blastFolderAccess.get(bid)?.canRead);
       })
       .slice(0, RESULT_LIMIT);
+    const blastInfo = await getBlastInfoForFiles(visibleFiles, { userId, privileged: draftBypass });
     const files = await Promise.all(
-      visibleFiles.map(async (f) => ({ ...f, folderBreadcrumb: await getEDocFolderBreadcrumb(f.folderId) }))
+      visibleFiles.map(async (f) => ({ ...f, folderBreadcrumb: await getEDocFolderBreadcrumb(f.folderId), blastInfo: blastInfo.get(f.id) ?? null }))
     );
 
     // ---------- Folders (name match only — filters below are file-specific fields) ----------

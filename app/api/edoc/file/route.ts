@@ -1,3 +1,4 @@
+import { getBlastInfoForFiles } from "@/lib/edoc-blast-info";
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { unauthorized } from "@/lib/api-auth";
@@ -118,6 +119,10 @@ export async function GET(request: Request) {
     const visibleFiles = (draftBypass ? files : files.filter((f) => (f.status !== "DRAFT" && f.status !== "REJECTED") || f.uploadedBy === userId))
       .map((f) => ({ ...f, isBlasted: blastedFileIds.has(f.id) }));
 
+    // Info Blast di folder asal (nama folder tujuan / "Belum di-blast") — lihat edoc-blast-info.ts.
+    const blastInfo = await getBlastInfoForFiles(visibleFiles, { userId, privileged: draftBypass });
+    const visibleFilesWithBlast = visibleFiles.map((f) => ({ ...f, blastInfo: blastInfo.get(f.id) ?? null }));
+
     // Total file yang BENAR-BENAR terlihat user ini di folder ini (2026-09-22 — ditampilkan
     // di atas daftar file, bukan di tile folder seperti percobaan pertama) — hanya dihitung
     // di halaman pertama (`!cursor`), bukan diulang tiap "load more". Query terpisah,
@@ -142,7 +147,7 @@ export async function GET(request: Request) {
       totalCount = allVisible.length;
     }
 
-    return NextResponse.json({ data: visibleFiles, canWrite: access.canWrite, hasMore, nextCursor, totalCount });
+    return NextResponse.json({ data: visibleFilesWithBlast, canWrite: access.canWrite, hasMore, nextCursor, totalCount });
   } catch (err) {
     console.error(err);
     return NextResponse.json({ message: "Internal Server Error" }, { status: 500 });

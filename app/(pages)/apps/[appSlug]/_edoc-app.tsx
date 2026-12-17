@@ -23,6 +23,7 @@ type FileItem = {
   requiresNumber: boolean; documentNumber: string | null; mocNumber: string | null; status: string;
   bulkImported?: boolean; uploadedBy: string;
   startDate: string | null; endDate: string | null; createdAt: string; isBlasted?: boolean;
+  blastInfo?: BlastInfo | null;
   category: { id: string; code: string; name: string } | null;
   categoryType: { id: string; code: string; name: string } | null;
 };
@@ -42,9 +43,31 @@ function branchPrefixOf(name: string): string {
   return idx === -1 ? name.trim() : name.slice(0, idx).trim();
 }
 type Breadcrumb = { id: string; name: string };
+// Info Blast di folder asal (lihat app/lib/edoc-blast-info.ts) — targets null = user tidak berhak melihat nama folder.
+type BlastInfo = { count: number; targets: { id: string; name: string; path: string }[] | null; notBlasted: boolean };
+
+// Badge Blast di sebelah badge Release / Bulk Import: nama folder tujuan Blast (+N bila lebih
+// dari satu), atau "Belum di-blast" untuk IM Release yang belum di-blast.
+function BlastTargetBadge({ info }: { info?: BlastInfo | null }) {
+  if (!info) return null;
+  if (info.notBlasted) {
+    return <span className="text-xs bg-yellow-50 text-yellow-700 border border-yellow-200 px-2 py-0.5 rounded" title="Dokumen ini belum di-blast ke folder mana pun">Belum di-blast</span>;
+  }
+  if (!info.targets || info.targets.length === 0) return null;
+  const [first, ...rest] = info.targets;
+  return (
+    <span
+      className="text-xs bg-violet-50 text-violet-700 px-2 py-0.5 rounded max-w-[16rem] truncate"
+      title={`Di-blast ke:\n${info.targets.map((t) => t.path).join("\n")}`}
+    >
+      Blast → {first.name}{rest.length > 0 ? ` +${rest.length}` : ""}
+    </span>
+  );
+}
 type SearchFileResult = {
   id: string; title: string; description: string | null; documentNumber: string | null; mocNumber: string | null; status: string;
   bulkImported?: boolean;
+  blastInfo?: BlastInfo | null;
   folderId: string; folderBreadcrumb: Breadcrumb[]; createdAt: string; startDate: string | null; endDate: string | null;
   category: { id: string; code: string; name: string } | null;
   categoryType: { id: string; code: string; name: string } | null;
@@ -456,6 +479,7 @@ export function EDocApp() {
                           </span>
                           {file.category && <span className="text-xs bg-amber-50 text-amber-700 px-2 py-0.5 rounded">{file.category.code}</span>}
                           {file.bulkImported && <span className="text-xs bg-orange-50 text-orange-700 px-2 py-0.5 rounded" title="Hasil Bulk Import — metadata mungkin belum lengkap">Bulk Import</span>}
+                          <BlastTargetBadge info={file.blastInfo} />
                         </div>
                         <p className="text-sm font-medium text-slate-700 truncate">{file.title}</p>
                         <p className="text-xs text-slate-400 truncate">{file.folderBreadcrumb.map((b) => b.name).join(" / ") || "Root"}</p>
@@ -591,6 +615,7 @@ export function EDocApp() {
                       {file.category && <span className="text-xs bg-amber-50 text-amber-700 px-2 py-0.5 rounded">{file.category.code}</span>}
                       {file.isBlasted && <span className="text-xs bg-violet-50 text-violet-600 px-2 py-0.5 rounded" title="File aslinya ada di folder lain, cuma ditampilkan juga di sini (Blast)">Blast</span>}
                       {file.bulkImported && <span className="text-xs bg-orange-50 text-orange-700 px-2 py-0.5 rounded" title="Hasil Bulk Import — metadata mungkin belum lengkap">Bulk Import</span>}
+                          <BlastTargetBadge info={file.blastInfo} />
                     </div>
                     <p className="text-sm font-medium text-slate-700 truncate">{file.title}</p>
                   </div>
