@@ -5,7 +5,7 @@ import { Loader2, Hash, Pencil, Check, X } from "lucide-react";
 
 type Counter = { id: string; scope: string; key: string; seq: number; updatedAt: string };
 type YearlyCategory = { id: string; code: string };
-type BackfillResult = { scanned: number; matched: number; unmatched: number; unmatchedSamples: string[]; dryRun: boolean };
+type BackfillResult = { scanned: number; matched: number; matchedLoose?: number; unmatched: number; unmatchedSamples: string[]; byCategory?: Record<string, { scanned: number; matched: number; unmatched: number }>; dryRun: boolean };
 
 export function CounterManager({ onError, onSuccess }: { onError: (m: string) => void; onSuccess: (m: string) => void }) {
   const [counters, setCounters] = useState<Counter[]>([]);
@@ -125,10 +125,24 @@ export function CounterManager({ onError, onSuccess }: { onError: (m: string) =>
           )}
           {backfill && (
             <span className="text-xs text-slate-500">
-              {backfill.dryRun ? "Hasil cek" : "Selesai"}: {backfill.scanned} file diperiksa, {backfill.matched} terbaca, {backfill.unmatched} tidak cocok format
+              {backfill.dryRun ? "Hasil cek" : "Selesai"}: {backfill.scanned} file diperiksa, {backfill.matched} terbaca{backfill.matchedLoose ? ` (${backfill.matchedLoose} lewat pembacaan longgar IM)` : ""}, {backfill.unmatched} tidak cocok format
             </span>
           )}
         </div>
+        {backfill?.byCategory && Object.keys(backfill.byCategory).length > 0 && (
+          <div className="mt-2 text-xs text-slate-500 space-y-0.5">
+            {Object.entries(backfill.byCategory).map(([code, r]) => (
+              <p key={code}><span className="font-mono text-slate-600">{code}</span>: {r.scanned} diperiksa, {r.matched} terbaca, {r.unmatched} tidak cocok</p>
+            ))}
+            <p className="text-slate-400">Hanya kategori IM yang memakai filter Tahun &amp; urutan Counter; kategori lain boleh tidak terbaca.</p>
+          </div>
+        )}
+        {backfill && backfill.unmatchedSamples.length > 0 && (
+          <details className="mt-2 text-xs text-slate-500">
+            <summary className="cursor-pointer">Contoh nomor yang tidak terbaca ({backfill.unmatchedSamples.length})</summary>
+            <ul className="mt-1 font-mono space-y-0.5">{backfill.unmatchedSamples.map((n, i) => <li key={i}>{n}</li>)}</ul>
+          </details>
+        )}
       </div>
 
       {loading ? (

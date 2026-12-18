@@ -47,6 +47,20 @@ export function extractNumberParts(documentNumber: string | null, segments: SegL
   return { year, seq };
 }
 
+/**
+ * Pembaca cadangan (khusus IM) untuk nomor yang tidak cocok Number Format sekarang — mis. nomor lama /
+ * hasil Bulk Import tanpa awalan "No." ("486/Euromedica/IM/BUS/VII/2026"). Tahun = angka 4 digit 20xx
+ * TERAKHIR yang berdiri sendiri; nomor urut = angka pertama yang bukan tahun itu. Hanya dipakai untuk
+ * filter tahun / urutan tampilan — tidak pernah menentukan nomor yang diterbitkan.
+ */
+export function extractNumberPartsLoose(documentNumber: string | null): { year: number | null; seq: number | null } {
+  if (!documentNumber) return { year: null, seq: null };
+  const runs = [...documentNumber.matchAll(/\d+/g)].map((m) => ({ text: m[0], index: m.index ?? 0 }));
+  const yearRun = [...runs].reverse().find((r) => /^20\d{2}$/.test(r.text));
+  const seqRun = runs.find((r) => r !== yearRun);
+  return { year: yearRun ? Number(yearRun.text) : null, seq: seqRun ? Number(seqRun.text) : null };
+}
+
 /** Parts untuk nomor dokumen sebuah file, berdasarkan Number Format DOCUMENT_NUMBER kategorinya. */
 export async function numberPartsFor(categoryId: string, documentNumber: string | null): Promise<{ numberYear: number | null; numberSeq: number | null }> {
   if (!documentNumber) return { numberYear: null, numberSeq: null };
@@ -54,8 +68,11 @@ export async function numberPartsFor(categoryId: string, documentNumber: string 
     where: { categoryId_type: { categoryId, type: "DOCUMENT_NUMBER" } },
     include: { segments: { orderBy: { order: "asc" } } },
   });
-  if (!format) return { numberYear: null, numberSeq: null };
-  const p = extractNumberParts(documentNumber, format.segments);
+  let p = format ? extractNumberParts(documentNumber, format.segments) : { year: null as number | null, seq: null as number | null };
+  if (p.year === null && p.seq === null) {
+    const cat = await db.eDocCategory.findUnique({ where: { id: categoryId }, select: { code: true } });
+    if (cat?.code === "IM") p = extractNumberPartsLoose(documentNumber);
+  }
   return { numberYear: p.year, numberSeq: p.seq };
 }
 
@@ -88,19 +105,26 @@ export async function backfillNumberParts(opts: { categoryId?: string; dryRun: b
     where: { documentNumber: { not: null }, numberYear: null, numberSeq: null, ...(opts.categoryId ? { categoryId: opts.categoryId } : {}) },
     select: { id: true, categoryId: true, documentNumber: true },
   });
-  const formats = await db.eDocNumberFormat.findMany({
-    where: { type: "DOCUMENT_NUMBER" },
-    include: { segments: { orderBy: { order: "asc" } } },
-  });
+  const [formats, cats] = await Promise.all([
+    db.eDocNumberFormat.findMany({ where: { type: "DOCUMENT_NUMBER" }, include: { segments: { orderBy: { order: "asc" } } } }),
+    db.eDocCategory.findMany({ select: { id: true, code: true } }),
+  ]);
   const fmtBy = new Map(formats.map((f) => [f.categoryId, f]));
-  let matched = 0;
+  const codeBy = new Map(cats.map((c) => [c.id, c.code]));
+  let matched = 0, matchedLoose = 0;
   const unmatched: string[] = [];
+  const byCategory: Record<string, { scanned: number; matched: number; unmatched: number }> = {};
   for (const f of files) {
+    const code = codeBy.get(f.categoryId) ?? "?";
+    const row = (byCategory[code] ??= { scanned: 0, matched: 0, unmatched: 0 });
+    row.scanned++;
     const fmt = fmtBy.get(f.categoryId);
-    const p = fmt ? extractNumberParts(f.documentNumber, fmt.segments) : { year: null, seq: null };
-    if (p.year === null && p.seq === null) { unmatched.push(f.documentNumber ?? ""); continue; }
-    matched++;
+    let p = fmt ? extractNumberParts(f.documentNumber, fmt.segments) : { year: null as number | null, seq: null as number | null };
+    let loose = false;
+    if (p.year === null && p.seq === null && code === "IM") { p = extractNumberPartsLoose(f.documentNumber); loose = true; }
+    if (p.year === null && p.seq === null) { row.unmatched++; if (unmatched.length < 10) unmatched.push(`[${code}] ${f.documentNumber}`); continue; }
+    row.matched++; matched++; if (loose) matchedLoose++;
     if (!opts.dryRun) await db.eDocFile.update({ where: { id: f.id }, data: { numberYear: p.year, numberSeq: p.seq } });
   }
-  return { scanned: files.length, matched, unmatched: unmatched.length, unmatchedSamples: unmatched.slice(0, 10) };
+  return { scanned: files.length, matched, matchedLoose, unmatched: files.length - matched, unmatchedSamples: unmatched, byCategory };
 }
