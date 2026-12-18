@@ -9,7 +9,7 @@ type CategoryType = { id: string; code: string; name: string; _count?: { files: 
 type Category = { id: string; code: string; name: string; categoryTypes: CategoryType[]; samplePdfPath?: string | null; _count?: { files: number } };
 type Segment = { segmentType: string; literalValue?: string | null; separatorAfter?: string; padLength?: number | null };
 type NumberFormat = {
-  sequenceScope: string; segments: Segment[];
+  sequenceScope: string; resetYearly?: boolean; segments: Segment[];
   positionXMm: number | null; positionYMm: number | null; fontSize: number | null;
 } | null;
 type WatermarkConfig = { text: string; color: string; positionXMm: number; positionYMm: number; fontSize: number } | null;
@@ -110,8 +110,8 @@ export function CategoryFormatManager({ onError, onSuccess }: { onError: (m: str
                 {isOpen && (
                   <div className="p-4 border-t border-slate-200 space-y-4">
                     <CategoryTypeEditor category={c} onChanged={load} onError={onError} onSuccess={onSuccess} />
-                    <NumberFormatEditor categoryId={c.id} type="DOCUMENT_NUMBER" title="Document Number (wajib sebelum file bisa di-approve)" hasSample={!!c.samplePdfPath} onSampleChange={load} onError={onError} onSuccess={onSuccess} />
-                    <NumberFormatEditor categoryId={c.id} type="MOC_NUMBER" title="MOC Number (opsional — kalau kosong, file di Category ini tidak akan punya opsi generate MOC)" hasSample={!!c.samplePdfPath} onSampleChange={load} onError={onError} onSuccess={onSuccess} />
+                    <NumberFormatEditor categoryId={c.id} categoryCode={c.code} type="DOCUMENT_NUMBER" title="Document Number (wajib sebelum file bisa di-approve)" hasSample={!!c.samplePdfPath} onSampleChange={load} onError={onError} onSuccess={onSuccess} />
+                    <NumberFormatEditor categoryId={c.id} categoryCode={c.code} type="MOC_NUMBER" title="MOC Number (opsional — kalau kosong, file di Category ini tidak akan punya opsi generate MOC)" hasSample={!!c.samplePdfPath} onSampleChange={load} onError={onError} onSuccess={onSuccess} />
                     <WatermarkEditor categoryId={c.id} hasSample={!!c.samplePdfPath} onSampleChange={load} onError={onError} onSuccess={onSuccess} />
                   </div>
                 )}
@@ -281,9 +281,10 @@ function CategoryTypeEditor({ category, onChanged, onError, onSuccess }: { categ
   );
 }
 
-function NumberFormatEditor({ categoryId, type, title, hasSample, onSampleChange, onError, onSuccess }: { categoryId: string; type: "DOCUMENT_NUMBER" | "MOC_NUMBER"; title: string; hasSample: boolean; onSampleChange: () => void; onError: (m: string) => void; onSuccess: (m: string) => void }) {
+function NumberFormatEditor({ categoryId, categoryCode, type, title, hasSample, onSampleChange, onError, onSuccess }: { categoryId: string; categoryCode: string; type: "DOCUMENT_NUMBER" | "MOC_NUMBER"; title: string; hasSample: boolean; onSampleChange: () => void; onError: (m: string) => void; onSuccess: (m: string) => void }) {
   const [format, setFormat] = useState<NumberFormat>(null);
   const [sequenceScope, setSequenceScope] = useState("GLOBAL");
+  const [resetYearly, setResetYearly] = useState(false);
   const [segments, setSegments] = useState<Segment[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -296,6 +297,7 @@ function NumberFormatEditor({ categoryId, type, title, hasSample, onSampleChange
       const f: NumberFormat = json.data;
       setFormat(f);
       setSequenceScope(f?.sequenceScope ?? "GLOBAL");
+      setResetYearly(!!f?.resetYearly);
       setSegments(f?.segments.map((s) => ({ segmentType: s.segmentType, literalValue: s.literalValue, separatorAfter: s.separatorAfter ?? "/", padLength: s.padLength ?? null })) ?? []);
     } finally { setLoading(false); }
   }, [categoryId, type]);
@@ -312,14 +314,17 @@ function NumberFormatEditor({ categoryId, type, title, hasSample, onSampleChange
     try {
       const res = await fetch("/api/edoc/number-format", {
         method: "PUT", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ categoryId, type, sequenceScope, segments }),
+        body: JSON.stringify({ categoryId, type, sequenceScope, segments, ...(canResetYearly ? { resetYearly } : {}) }),
       });
       const json = await res.json();
       if (!res.ok) { onError(json.message || "Gagal menyimpan format"); return; }
-      onSuccess(`Format ${title} tersimpan`);
+      onSuccess(json.seeded ? `Format tersimpan. Counter tahun ${json.seeded.year} disiapkan di ${json.seeded.seq} — atur Nomor Awal di Master Number bila perlu.` : `Format ${title} tersimpan`);
       void load();
     } finally { setSaving(false); }
   };
+
+  // Reset nomor per tahun — khusus Document Number IM (2026-12-18).
+  const canResetYearly = categoryCode === "IM" && type === "DOCUMENT_NUMBER";
 
   const preview = segments.reduce((acc, s, i) => {
     const value = s.segmentType === "LITERAL_TEXT" ? (s.literalValue || "?")
@@ -351,6 +356,19 @@ function NumberFormatEditor({ categoryId, type, title, hasSample, onSampleChange
           <p className="text-xs text-slate-400 mt-1">{SEQUENCE_SCOPES.find((s) => s.value === sequenceScope)?.hint}</p>
         </div>
       </div>
+
+      {canResetYearly && (
+        <div className="mb-3 rounded-lg border border-amber-200 bg-amber-50/60 p-3">
+          <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+            <input type="checkbox" checked={resetYearly} onChange={(e) => setResetYearly(e.target.checked)} />
+            Reset nomor urut tiap tahun
+          </label>
+          <p className="text-xs text-slate-500 mt-1">
+            Counter dihitung ulang dari awal setiap tahun (tahun mengikuti WIB). Wajib Sequence Scope <b>Per Category</b> dan ada segmen <b>Nomor Urut</b> + <b>Tahun</b>.
+            Counter lama tidak diubah. Nomor awal tiap tahun diatur di Master Number. <b>Khusus Category IM</b> — jangan lupa atur Nomor Awal tahun baru sebelum approve IM pertama di tahun itu.
+          </p>
+        </div>
+      )}
 
       <div className="space-y-2 mb-2">
         {segments.map((seg, i) => (

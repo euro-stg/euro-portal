@@ -1,3 +1,4 @@
+import { numberPartsFor } from "@/lib/edoc-number-yearly";
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { unauthorized, forbidden } from "@/lib/api-auth";
@@ -135,6 +136,7 @@ export async function POST(request: Request) {
           fileUrl,
           bulkUploadKey: idempotencyKey,
           documentNumber,
+          ...(await numberPartsFor(categoryId, documentNumber)),
         },
       });
     } catch (e) {

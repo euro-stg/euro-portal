@@ -48,7 +48,7 @@ export async function GET(request: Request) {
       id: true, title: true, description: true, categoryId: true, categoryTypeId: true,
       businessUnitCodes: true, branchIds: true, organizationId: true, startDate: true, endDate: true,
       fileUrl: true, requiresNumber: true, documentNumber: true, mocNumber: true, status: true,
-      bulkImported: true, uploadedBy: true, approvedAt: true, createdAt: true, updatedAt: true,
+      bulkImported: true, numberYear: true, numberSeq: true, uploadedBy: true, approvedAt: true, createdAt: true, updatedAt: true,
       category: { select: { id: true, code: true, name: true } },
       categoryType: { select: { id: true, code: true, name: true } },
     } as const;
@@ -79,6 +79,53 @@ export async function GET(request: Request) {
     // file yang sudah expired hilang dari blast-nya juga, bukan cuma dari folder aslinya.
     // `take: PAGE_SIZE + 1` — ambil 1 ekstra buat tahu masih ada lanjutannya atau tidak,
     // tanpa perlu query count terpisah.
+    // Filter tahun / urut counter (2026-12-18, list IM): file di folder ini dimuat sekaligus (folder
+    // berisi puluhan–ratusan file), difilter & diurutkan di memori, lalu dipaginate dengan cursor id.
+    // Tanpa param ini jalur normal di bawah dipakai persis seperti sebelumnya.
+    const yearParam = Number(searchParams.get("year"));
+    const sortParam = searchParams.get("sort");
+    const counterSort = sortParam === "counter_desc" || sortParam === "counter_asc";
+    if ((Number.isInteger(yearParam) && yearParam > 0) || counterSort) {
+      const [ownAll, blastAll, sa, ap] = await Promise.all([
+        db.eDocFile.findMany({ where: { folderId, ...visibilityFilter }, select: fileSelect }),
+        blastWhere ? db.eDocFileBlastFolder.findMany({ where: blastWhere, select: { file: { select: fileSelect } } }) : Promise.resolve([]),
+        isSuperadmin(userId), isEDocDocumentApprover(userId),
+      ]);
+      const bypass = sa || ap;
+      const byId = new Map(ownAll.map((f) => [f.id, f]));
+      for (const l of blastAll) if (!byId.has(l.file.id)) byId.set(l.file.id, l.file);
+      const blastedIds = new Set(blastAll.map((l) => l.file.id));
+      const visible = Array.from(byId.values()).filter((f) => bypass || (f.status !== "DRAFT" && f.status !== "REJECTED") || f.uploadedBy === userId);
+      const availableYears = Array.from(new Set(visible.map((f) => f.numberYear).filter((y): y is number => y !== null))).sort((a, b) => b - a);
+      let list = Number.isInteger(yearParam) && yearParam > 0 ? visible.filter((f) => f.numberYear === yearParam) : visible;
+      if (counterSort) {
+        const dir = sortParam === "counter_desc" ? -1 : 1;
+        // Tahun lalu counter; file tanpa nomor terbaca (null) selalu di paling bawah.
+        list = [...list].sort((a, b) => {
+          const an = a.numberSeq === null, bn = b.numberSeq === null;
+          if (an !== bn) return an ? 1 : -1;
+          if (!an) {
+            const dy = ((a.numberYear ?? 0) - (b.numberYear ?? 0)) * dir;
+            if (dy) return dy;
+            const ds = ((a.numberSeq ?? 0) - (b.numberSeq ?? 0)) * dir;
+            if (ds) return ds;
+          }
+          return a.id < b.id ? 1 : -1;
+        });
+      } else {
+        list = [...list].sort((a, b) => (b.createdAt.getTime() - a.createdAt.getTime()) || (a.id < b.id ? 1 : -1));
+      }
+      const start = cursor ? Math.max(0, list.findIndex((f) => f.id === cursor) + 1) : 0;
+      const page = list.slice(start, start + PAGE_SIZE);
+      const hasMoreCustom = start + PAGE_SIZE < list.length;
+      const blastInfoCustom = await getBlastInfoForFiles(page, { userId, privileged: bypass });
+      return NextResponse.json({
+        data: page.map((f) => ({ ...f, isBlasted: blastedIds.has(f.id), blastInfo: blastInfoCustom.get(f.id) ?? null })),
+        canWrite: access.canWrite, hasMore: hasMoreCustom, nextCursor: hasMoreCustom ? page[page.length - 1]?.id ?? null : null,
+        totalCount: cursor ? null : list.length, availableYears,
+      });
+    }
+
     const [ownFilesRaw, blastLinks] = await Promise.all([
       db.eDocFile.findMany({
         where: { folderId, ...visibilityFilter },
@@ -131,12 +178,13 @@ export async function GET(request: Request) {
     // seperti listing di atas, tapi TANPA `take`, jadi mencakup SEMUA file, bukan cuma
     // halaman ini.
     let totalCount: number | null = null;
+    let availableYears: number[] = [];
     if (!cursor) {
       const [allOwnIds, allBlastLinks] = await Promise.all([
-        db.eDocFile.findMany({ where: { folderId, ...visibilityFilter }, select: { id: true, status: true, uploadedBy: true } }),
+        db.eDocFile.findMany({ where: { folderId, ...visibilityFilter }, select: { id: true, status: true, uploadedBy: true, numberYear: true } }),
         blastWhere ? db.eDocFileBlastFolder.findMany({
           where: blastWhere,
-          select: { file: { select: { id: true, status: true, uploadedBy: true } } },
+          select: { file: { select: { id: true, status: true, uploadedBy: true, numberYear: true } } },
         }) : Promise.resolve([]),
       ]);
       const allById = new Map(allOwnIds.map((f) => [f.id, f]));
@@ -145,9 +193,10 @@ export async function GET(request: Request) {
         ? Array.from(allById.values())
         : Array.from(allById.values()).filter((f) => (f.status !== "DRAFT" && f.status !== "REJECTED") || f.uploadedBy === userId);
       totalCount = allVisible.length;
+      availableYears = Array.from(new Set(allVisible.map((f) => f.numberYear).filter((y): y is number => y !== null))).sort((a, b) => b - a);
     }
 
-    return NextResponse.json({ data: visibleFilesWithBlast, canWrite: access.canWrite, hasMore, nextCursor, totalCount });
+    return NextResponse.json({ data: visibleFilesWithBlast, canWrite: access.canWrite, hasMore, nextCursor, totalCount, availableYears });
   } catch (err) {
     console.error(err);
     return NextResponse.json({ message: "Internal Server Error" }, { status: 500 });

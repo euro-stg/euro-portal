@@ -1,3 +1,4 @@
+import { numberPartsFor } from "@/lib/edoc-number-yearly";
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { unauthorized } from "@/lib/api-auth";
@@ -281,6 +282,7 @@ export async function PATCH(
         if (dup) return NextResponse.json({ message: "Nomor Dokumen ini sudah dipakai file lain" }, { status: 409 });
       }
       data.documentNumber = documentNumber;
+      Object.assign(data, await numberPartsFor(data.categoryId ?? file.categoryId, documentNumber));
     }
     if ("mocNumber" in body) data.mocNumber = typeof body.mocNumber === "string" ? body.mocNumber.trim() || null : null;
 

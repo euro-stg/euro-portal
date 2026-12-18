@@ -3,6 +3,7 @@ import { auth } from "@/lib/auth";
 import { unauthorized } from "@/lib/api-auth";
 import db from "@/lib/db/db";
 import { isSuperadmin } from "@/lib/edoc";
+import { backfillNumberParts, maxIssuedSeq, wibYearMonth, yearlyCounterKey } from "@/lib/edoc-number-yearly";
 
 const VALID_TYPES = ["DOCUMENT_NUMBER", "MOC_NUMBER"];
 const VALID_SEGMENT_TYPES = [
@@ -42,8 +43,8 @@ export async function PUT(request: Request) {
     if (!(await isSuperadmin(session.user.id))) return NextResponse.json({ message: "Forbidden" }, { status: 403 });
 
     const body = await request.json().catch(() => ({}));
-    const { categoryId, type, sequenceScope, segments, positionXMm, positionYMm, fontSize } = body as {
-      categoryId?: string; type?: string; sequenceScope?: string;
+    const { categoryId, type, sequenceScope, segments, positionXMm, positionYMm, fontSize, resetYearly } = body as {
+      categoryId?: string; type?: string; sequenceScope?: string; resetYearly?: boolean;
       segments?: { segmentType: string; literalValue?: string; separatorAfter?: string; padLength?: number | null }[];
       positionXMm?: number; positionYMm?: number; fontSize?: number;
     };
@@ -78,15 +79,28 @@ export async function PUT(request: Request) {
     const category = await db.eDocCategory.findFirst({ where: { id: categoryId, deletedAt: null } });
     if (!category) return NextResponse.json({ message: "Category tidak ditemukan" }, { status: 404 });
 
+    // Reset per tahun (2026-12-18): hanya IM + DOCUMENT_NUMBER, scope PER_CATEGORY, wajib ada segmen
+    // Nomor Urut dan Tahun. undefined = pertahankan nilai yang sudah ada.
+    const existingFormat = await db.eDocNumberFormat.findUnique({ where: { categoryId_type: { categoryId, type } } });
+    const nextResetYearly = resetYearly === undefined ? (existingFormat?.resetYearly ?? false) : !!resetYearly;
+    if (nextResetYearly) {
+      if (category.code !== "IM" || type !== "DOCUMENT_NUMBER") return NextResponse.json({ message: "Reset nomor per tahun hanya untuk Document Number Category IM" }, { status: 400 });
+      if ((sequenceScope ?? "GLOBAL") !== "PER_CATEGORY") return NextResponse.json({ message: "Reset nomor per tahun mewajibkan Sequence Scope = Per Category" }, { status: 400 });
+      if (!segments.some((s) => s.segmentType === "SEQUENCE") || !segments.some((s) => s.segmentType === "YEAR")) {
+        return NextResponse.json({ message: "Reset nomor per tahun mewajibkan segmen Nomor Urut (SEQUENCE) dan Tahun (YEAR)" }, { status: 400 });
+      }
+    }
+    const turningOn = nextResetYearly && !(existingFormat?.resetYearly ?? false);
+
     const format = await db.$transaction(async (tx) => {
       const f = await tx.eDocNumberFormat.upsert({
         where: { categoryId_type: { categoryId, type } },
         create: {
-          categoryId, type, sequenceScope: sequenceScope ?? "GLOBAL",
+          categoryId, type, sequenceScope: sequenceScope ?? "GLOBAL", resetYearly: nextResetYearly,
           positionXMm: positionXMm ?? null, positionYMm: positionYMm ?? null, fontSize: fontSize ?? 11,
         },
         update: {
-          sequenceScope: sequenceScope ?? "GLOBAL",
+          sequenceScope: sequenceScope ?? "GLOBAL", resetYearly: nextResetYearly,
           positionXMm: positionXMm ?? null, positionYMm: positionYMm ?? null, fontSize: fontSize ?? 11,
         },
       });
@@ -102,7 +116,23 @@ export async function PUT(request: Request) {
       return tx.eDocNumberFormat.findUnique({ where: { id: f.id }, include: { segments: { orderBy: { order: "asc" } } } });
     });
 
-    return NextResponse.json({ data: format });
+    // Baru dinyalakan: baca dulu tahun/urutan nomor file lama, lalu siapkan counter tahun berjalan
+    // dari nomor tertinggi yang sudah terbit tahun ini (tidak pernah di bawahnya → tidak ada nomor ganda).
+    // Counter lama (tanpa tahun) dibiarkan. Nomor awal bisa diatur lagi di Master Number.
+    let seeded: { year: number; seq: number } | null = null;
+    if (turningOn) {
+      await backfillNumberParts({ categoryId, dryRun: false });
+      const year = wibYearMonth(new Date()).year;
+      const key = yearlyCounterKey(categoryId, year);
+      const existing = await db.eDocNumberSequenceCounter.findUnique({ where: { scope_key: { scope: "PER_CATEGORY", key } } });
+      if (!existing) {
+        const seq = await maxIssuedSeq(categoryId, year);
+        await db.eDocNumberSequenceCounter.create({ data: { scope: "PER_CATEGORY", key, seq } });
+        seeded = { year, seq };
+      }
+    }
+
+    return NextResponse.json({ data: format, seeded });
   } catch (err) {
     console.error(err);
     return NextResponse.json({ message: "Internal Server Error" }, { status: 500 });

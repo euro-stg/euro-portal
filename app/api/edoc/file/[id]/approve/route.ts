@@ -1,3 +1,4 @@
+import { numberPartsFor } from "@/lib/edoc-number-yearly";
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { unauthorized } from "@/lib/api-auth";
@@ -69,6 +70,7 @@ export async function POST(
       // admin bisa cek log dan stempel manual kalau perlu.
     }
 
+    const numberParts = await numberPartsFor(file.categoryId, documentNumber);
     const updated = await db.$transaction(async (tx) => {
       if (newFileUrl !== file.fileUrl) {
         await tx.eDocFileRevisionLog.create({ data: { fileId: id, previousFileUrl: file.fileUrl, replacedBy: userId } });
@@ -79,6 +81,7 @@ export async function POST(
         where: { id },
         data: {
           documentNumber,
+          ...numberParts,
           status: "RELEASE",
           approvedBy: userId,
           approvedAt: new Date(),

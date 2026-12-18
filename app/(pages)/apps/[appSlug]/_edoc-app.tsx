@@ -116,6 +116,12 @@ export function EDocApp() {
   const [hasMoreFiles, setHasMoreFiles] = useState(false);
   const [loadingMoreFiles, setLoadingMoreFiles] = useState(false);
   const [totalFileCount, setTotalFileCount] = useState<number | null>(null);
+  // Filter Tahun & urutan Counter untuk list IM (2026-12-18) — nomor IM reset tiap tahun. Kontrolnya
+  // hanya tampil di folder yang berisi file IM. Pindah folder = filter kembali ke default.
+  const [imYear, setImYear] = useState("");
+  const [imSort, setImSort] = useState("");
+  const [availableYears, setAvailableYears] = useState<number[]>([]);
+  const [showImControls, setShowImControls] = useState(false);
   const [canWriteCurrent, setCanWriteCurrent] = useState(false);
   // "Pindahkan N File" massal (2026-09-30) — checkbox pilih-banyak di daftar file folder
   // ini. File yang bukan milik user ini (dan user bukan superadmin) checkbox-nya disabled
@@ -200,12 +206,16 @@ export function EDocApp() {
         setHasMoreFiles(!!fileJson.hasMore);
         setFileCursor(fileJson.nextCursor ?? null);
         setTotalFileCount(typeof fileJson.totalCount === "number" ? fileJson.totalCount : null);
+        setImYear(""); setImSort("");
+        setAvailableYears(Array.isArray(fileJson.availableYears) ? fileJson.availableYears : []);
+        setShowImControls((fileJson.data ?? []).some((f: FileItem) => f.category?.code === "IM"));
       } else {
         setFiles([]);
         setCanWriteCurrent(false);
         setHasMoreFiles(false);
         setFileCursor(null);
         setTotalFileCount(null);
+        setImYear(""); setImSort(""); setAvailableYears([]); setShowImControls(false);
       }
     } catch {
       showToast("error", "Gagal memuat folder");
@@ -227,7 +237,7 @@ export function EDocApp() {
     loadingMoreRef.current = true;
     setLoadingMoreFiles(true);
     try {
-      const res = await fetch(`/api/edoc/file?folderId=${currentFolderId}&cursor=${fileCursor}`);
+      const res = await fetch(`/api/edoc/file?folderId=${currentFolderId}&cursor=${fileCursor}${imYear ? `&year=${imYear}` : ""}${imSort ? `&sort=${imSort}` : ""}`);
       const json = await res.json();
       setFiles((prev) => [...prev, ...(json.data ?? [])]);
       setHasMoreFiles(!!json.hasMore);
@@ -238,7 +248,25 @@ export function EDocApp() {
       loadingMoreRef.current = false;
       setLoadingMoreFiles(false);
     }
-  }, [currentFolderId, hasMoreFiles, fileCursor]);
+  }, [currentFolderId, hasMoreFiles, fileCursor, imYear, imSort]);
+
+  // Ganti filter Tahun / urutan Counter: muat ulang daftar file folder ini dari awal dengan param baru.
+  const applyImFilter = async (year: string, sort: string) => {
+    if (!currentFolderId) return;
+    setImYear(year); setImSort(sort); setSelectedFileIds(new Set());
+    try {
+      const res = await fetch(`/api/edoc/file?folderId=${currentFolderId}${year ? `&year=${year}` : ""}${sort ? `&sort=${sort}` : ""}`);
+      const json = await res.json();
+      if (!res.ok) { showToast("error", json.message || "Gagal memuat file"); return; }
+      setFiles(json.data ?? []);
+      setHasMoreFiles(!!json.hasMore);
+      setFileCursor(json.nextCursor ?? null);
+      setTotalFileCount(typeof json.totalCount === "number" ? json.totalCount : null);
+      if (Array.isArray(json.availableYears)) setAvailableYears(json.availableYears);
+    } catch {
+      showToast("error", "Gagal memuat file");
+    }
+  };
 
   // Sentinel di bawah list file — begitu masuk viewport (rootMargin dikasih jarak supaya
   // load-more mulai SEBELUM benar-benar mentok bawah, bukan pas sudah kelihatan), trigger
@@ -576,7 +604,7 @@ export function EDocApp() {
             </div>
           )}
 
-          {files.length > 0 && (
+          {(files.length > 0 || !!imYear || !!imSort) && (
             <div>
               {/* Total file di folder ini (2026-09-22) — dihitung server-side terpisah dari
                   daftar yang dipaginate, jadi tetap akurat meski baru sebagian ter-load. */}
@@ -584,6 +612,19 @@ export function EDocApp() {
                 <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide">
                   {totalFileCount !== null ? `${totalFileCount} File` : "File"}
                 </p>
+                {showImControls && (
+                  <div className="flex items-center gap-2">
+                    <select value={imYear} onChange={(e) => void applyImFilter(e.target.value, imSort)} className="border border-slate-200 rounded-lg px-2 py-1 text-xs text-slate-600 bg-white" title="Filter berdasarkan tahun pada nomor dokumen">
+                      <option value="">Semua Tahun</option>
+                      {availableYears.map((y) => <option key={y} value={y}>{y}</option>)}
+                    </select>
+                    <select value={imSort} onChange={(e) => void applyImFilter(imYear, e.target.value)} className="border border-slate-200 rounded-lg px-2 py-1 text-xs text-slate-600 bg-white" title="Urutkan berdasarkan nomor urut (counter)">
+                      <option value="">Terbaru dulu</option>
+                      <option value="counter_desc">Counter terbesar</option>
+                      <option value="counter_asc">Counter terkecil</option>
+                    </select>
+                  </div>
+                )}
                 {selectedFileIds.size > 0 && (
                   <div className="flex items-center gap-2">
                     <span className="text-xs text-slate-500">{selectedFileIds.size} dipilih</span>
@@ -594,7 +635,13 @@ export function EDocApp() {
                   </div>
                 )}
               </div>
+              {showImControls && (
+                <p className="text-xs text-slate-400 mb-2 -mt-1">
+                  Catatan: nomor IM <b>mereset tiap tahun</b> — counter berulang dari awal setiap tahun, jadi gunakan filter <b>Tahun</b> agar urutan counter tidak tercampur antar-tahun.
+                </p>
+              )}
               <div className="bg-white rounded-xl border border-slate-200 divide-y divide-slate-50">
+              {files.length === 0 && <p className="px-5 py-6 text-sm text-slate-400 text-center">Tidak ada file untuk filter ini.</p>}
               {files.map((file) => {
                 const movable = canMoveFile(file);
                 return (
