@@ -24,6 +24,7 @@ type FileItem = {
   bulkImported?: boolean; uploadedBy: string;
   startDate: string | null; endDate: string | null; createdAt: string; isBlasted?: boolean;
   blastInfo?: BlastInfo | null;
+  businessUnitCodes?: string[];
   category: { id: string; code: string; name: string } | null;
   categoryType: { id: string; code: string; name: string } | null;
 };
@@ -46,6 +47,19 @@ type Breadcrumb = { id: string; name: string };
 // Info Blast di folder asal (lihat app/lib/edoc-blast-info.ts) — targets null = user tidak berhak melihat nama folder.
 type BlastInfo = { count: number; targets: { id: string; name: string; path: string }[] | null; notBlasted: boolean };
 
+// Badge Business Unit file (tag BU dokumen) — maks 2 nama, sisanya "+N"; daftar lengkap di tooltip.
+function BusinessUnitBadge({ codes, units }: { codes?: string[]; units?: { code: string; name: string }[] }) {
+  if (!codes || codes.length === 0) return null;
+  const names = codes.map((c) => units?.find((u) => u.code === c)?.name ?? c);
+  const shown = names.slice(0, 2).join(", ");
+  const rest = names.length - 2;
+  return (
+    <span className="text-xs bg-sky-50 text-sky-700 px-2 py-0.5 rounded max-w-[16rem] truncate" title={`Business Unit:\n${names.join("\n")}`}>
+      BU: {shown}{rest > 0 ? ` +${rest}` : ""}
+    </span>
+  );
+}
+
 // Badge Blast di sebelah badge Release / Bulk Import: nama folder tujuan Blast (+N bila lebih
 // dari satu), atau "Belum di-blast" untuk IM Release yang belum di-blast.
 function BlastTargetBadge({ info }: { info?: BlastInfo | null }) {
@@ -67,6 +81,7 @@ function BlastTargetBadge({ info }: { info?: BlastInfo | null }) {
 type SearchFileResult = {
   id: string; title: string; description: string | null; documentNumber: string | null; mocNumber: string | null; status: string;
   bulkImported?: boolean;
+  businessUnitCodes?: string[];
   blastInfo?: BlastInfo | null;
   folderId: string; folderBreadcrumb: Breadcrumb[]; createdAt: string; startDate: string | null; endDate: string | null;
   category: { id: string; code: string; name: string } | null;
@@ -480,6 +495,7 @@ export function EDocApp() {
                           {file.category && <span className="text-xs bg-amber-50 text-amber-700 px-2 py-0.5 rounded">{file.category.code}</span>}
                           {file.bulkImported && <span className="text-xs bg-orange-50 text-orange-700 px-2 py-0.5 rounded" title="Hasil Bulk Import — metadata mungkin belum lengkap">Bulk Import</span>}
                           <BlastTargetBadge info={file.blastInfo} />
+                          <BusinessUnitBadge codes={file.businessUnitCodes} units={reference?.businessUnits} />
                         </div>
                         <p className="text-sm font-medium text-slate-700 truncate">{file.title}</p>
                         <p className="text-xs text-slate-400 truncate">{file.folderBreadcrumb.map((b) => b.name).join(" / ") || "Root"}</p>
@@ -616,6 +632,7 @@ export function EDocApp() {
                       {file.isBlasted && <span className="text-xs bg-violet-50 text-violet-600 px-2 py-0.5 rounded" title="File aslinya ada di folder lain, cuma ditampilkan juga di sini (Blast)">Blast</span>}
                       {file.bulkImported && <span className="text-xs bg-orange-50 text-orange-700 px-2 py-0.5 rounded" title="Hasil Bulk Import — metadata mungkin belum lengkap">Bulk Import</span>}
                           <BlastTargetBadge info={file.blastInfo} />
+                          <BusinessUnitBadge codes={file.businessUnitCodes} units={reference?.businessUnits} />
                     </div>
                     <p className="text-sm font-medium text-slate-700 truncate">{file.title}</p>
                   </div>
