@@ -29,6 +29,23 @@ function loadPdfJs(): Promise<PdfJs> {
 
 const ZOOM_STEPS = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
 
+// Aset pdf.js (decoder WASM JBIG2/JPEG2000, ICC, font, cMap) disalin ke public/pdfjs oleh
+// scripts/copy-pdfjs-assets.mjs (predev/prebuild). WAJIB diberikan ke getDocument: tanpa ini
+// halaman PDF hasil scan (gambar JBIG2/JPX) gagal di-decode dan tampil KOSONG — sementara
+// download (dibuka viewer bawaan browser) normal. Bug 2026-12-21.
+const PDFJS_ASSETS = {
+  wasmUrl: "/pdfjs/wasm/",
+  iccUrl: "/pdfjs/iccs/",
+  standardFontDataUrl: "/pdfjs/standard_fonts/",
+  cMapUrl: "/pdfjs/cmaps/",
+  cMapPacked: true,
+};
+
+// Batas piksel satu canvas — halaman scan besar × devicePixelRatio bisa melewati batas canvas
+// browser (iOS Safari ~16 juta piksel) dan menghasilkan halaman kosong tanpa error. Di atas batas
+// ini resolusi render diturunkan; ukuran tampil tetap sama (di-scale lewat CSS).
+const MAX_CANVAS_PIXELS = 16_000_000;
+
 const TEXT_LAYER_CSS = `
 .edoc-pdf-page .textLayer{position:absolute;text-align:initial;inset:0;overflow:clip;opacity:1;line-height:1;letter-spacing:normal;word-spacing:normal;text-size-adjust:none;forced-color-adjust:none;transform-origin:0 0;z-index:0;--min-font-size:1;--text-scale-factor:calc(var(--total-scale-factor) * var(--min-font-size));--min-font-size-inv:calc(1 / var(--min-font-size))}
 .edoc-pdf-page .textLayer :is(span,br){color:transparent;position:absolute;white-space:pre;cursor:text;transform-origin:0% 0%;user-select:text}
@@ -65,7 +82,7 @@ export function PdfViewerModal({
         }
         const data = new Uint8Array(await res.arrayBuffer());
         if (cancelled) return;
-        const task = pdfjs.getDocument({ data });
+        const task = pdfjs.getDocument({ data, ...PDFJS_ASSETS });
         loadingTask = task;
         const loaded = await task.promise;
         if (cancelled) return;
@@ -147,6 +164,8 @@ function PdfPage({
   const textRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
   const [visible, setVisible] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -160,14 +179,17 @@ function PdfPage({
 
   useEffect(() => {
     const el = boxRef.current;
-    if (!el || visible) return;
+    if (!el) return;
+    // Observer tetap aktif: halaman yang jauh dari layar dilepas (canvas dikosongkan) supaya memori
+    // tidak menumpuk di PDF scan ratusan halaman — itu juga penyebab halaman jadi kosong di perangkat
+    // dengan memori terbatas. Digambar lagi saat mendekati layar.
     const io = new IntersectionObserver(
-      (entries) => { if (entries.some((e) => e.isIntersecting)) { setVisible(true); io.disconnect(); } },
-      { root: root.current, rootMargin: "800px 0px" },
+      (entries) => { const e = entries[entries.length - 1]; if (e) setVisible(e.isIntersecting); },
+      { root: root.current, rootMargin: "1200px 0px" },
     );
     io.observe(el);
     return () => io.disconnect();
-  }, [root, visible, size]);
+  }, [root, size]);
 
   useEffect(() => {
     if (!visible || !size) return;
@@ -180,20 +202,37 @@ function PdfPage({
       const textDiv = textRef.current;
       if (cancelled || !canvas || !textDiv) return;
       const vp = page.getViewport({ scale });
-      const dpr = window.devicePixelRatio || 1;
-      canvas.width = Math.floor(vp.width * dpr);
-      canvas.height = Math.floor(vp.height * dpr);
+      // Resolusi render dibatasi MAX_CANVAS_PIXELS (lihat catatan di atas).
+      const dpr = Math.min(window.devicePixelRatio || 1, Math.sqrt(MAX_CANVAS_PIXELS / (vp.width * vp.height)));
+      canvas.width = Math.max(1, Math.floor(vp.width * dpr));
+      canvas.height = Math.max(1, Math.floor(vp.height * dpr));
       const task = page.render({ canvas, viewport: vp, transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : undefined });
       renderTask = task;
-      await task.promise.catch(() => {});
+      try {
+        await task.promise;
+      } catch (e) {
+        // Dibatalkan (scroll jauh / zoom) = normal; error lain jangan ditelan diam-diam — tampilkan
+        // pesan + tombol coba lagi supaya tidak terlihat seperti halaman kosong biasa.
+        if (!cancelled && (e as { name?: string })?.name !== "RenderingCancelledException") {
+          console.error(`[edoc-viewer] halaman ${pageNumber} gagal digambar`, e);
+          setFailed(true);
+        }
+        return;
+      }
       if (cancelled) return;
+      setFailed(false);
       textDiv.replaceChildren();
       const tl = new pdfjs.TextLayer({ textContentSource: page.streamTextContent(), container: textDiv, viewport: vp });
       textLayer = tl;
       await tl.render().catch(() => {});
     })();
-    return () => { cancelled = true; renderTask?.cancel(); textLayer?.cancel(); };
-  }, [visible, size, doc, pageNumber, scale]);
+    return () => {
+      cancelled = true; renderTask?.cancel(); textLayer?.cancel();
+      // Lepas memori canvas saat halaman keluar dari area dekat-layar / di-render ulang.
+      const c = canvasRef.current;
+      if (c) { c.width = 0; c.height = 0; }
+    };
+  }, [visible, size, doc, pageNumber, scale, attempt]);
 
   return (
     <div
@@ -207,6 +246,12 @@ function PdfPage({
     >
       <canvas ref={canvasRef} className="absolute inset-0 w-full h-full" />
       <div ref={textRef} className="textLayer" />
+      {failed && (
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-white text-slate-500 text-sm">
+          <p>Halaman {pageNumber} gagal ditampilkan.</p>
+          <button type="button" onClick={() => { setFailed(false); setAttempt((n) => n + 1); }} className="px-3 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs">Coba lagi</button>
+        </div>
+      )}
     </div>
   );
 }
