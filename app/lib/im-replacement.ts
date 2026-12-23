@@ -39,7 +39,7 @@ export async function validateReplacements(newFileId: string | null, links: Repl
     if (l.oldFileId === newFileId) return "IM tidak bisa menggantikan dirinya sendiri";
     const old = await db.eDocFile.findFirst({
       where: { id: l.oldFileId, deletedAt: null },
-      select: { id: true, title: true, documentNumber: true, status: true, folderId: true, category: { select: { code: true } }, replacedBy: { select: { newFileId: true } } },
+      select: { id: true, title: true, documentNumber: true, status: true, folderId: true, obsoleteDestinationFolderId: true, category: { select: { code: true } }, replacedBy: { select: { newFileId: true } } },
     });
     if (!old) return "IM yang digantikan tidak ditemukan";
     const label = old.documentNumber ?? old.title;
@@ -50,6 +50,11 @@ export async function validateReplacements(newFileId: string | null, links: Repl
     if (newFileId) {
       const inverse = await db.eDocFileReplacement.findFirst({ where: { newFileId: old.id, oldFileId: newFileId } });
       if (inverse) return `${label} justru menggantikan IM ini — tautan terbalik tidak bisa dibuat`;
+    }
+    // IM lama akan diakhiri otomatis — wajib ada folder Obsolete tujuan (dipilih di sini, atau sudah ada di IM lama),
+    // kalau tidak ia berakhir tapi tidak pernah dipindah dan hilang dari daftar (2026-12-23).
+    if (!l.obsoleteFolderId && !old.obsoleteDestinationFolderId) {
+      return `Pilih Folder Obsolete untuk ${label} — IM lama ini belum punya tujuan Obsolete (buat sub-folder Obsolete di foldernya bila belum ada)`;
     }
     if (l.obsoleteFolderId) {
       const f = await db.eDocFolder.findFirst({ where: { id: l.obsoleteFolderId, deletedAt: null }, select: { type: true, parentFolderId: true } });

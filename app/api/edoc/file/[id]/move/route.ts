@@ -34,7 +34,8 @@ export async function POST(
 
     const dest = await db.eDocFolder.findFirst({ where: { id: folderId, deletedAt: null }, select: { type: true } });
     if (!dest) return NextResponse.json({ message: "Folder tujuan tidak ditemukan" }, { status: 404 });
-    if (dest.type === "OBSOLETE") return NextResponse.json({ message: "Tidak bisa pindah ke folder Obsolete" }, { status: 400 });
+    // Folder Obsolete hanya boleh dituju superadmin (merapikan file berakhir yang tersangkut tanpa tujuan Obsolete).
+    if (dest.type === "OBSOLETE" && !superadmin) return NextResponse.json({ message: "Tidak bisa pindah ke folder Obsolete" }, { status: 400 });
 
     try {
       await moveEDocFile(id, folderId);

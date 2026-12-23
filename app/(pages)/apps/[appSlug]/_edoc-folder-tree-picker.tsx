@@ -33,9 +33,9 @@ export function buildFolderTree(flat: FlatFolder[]): FolderTreeNode[] {
  * Move File (1 file) dan Pindahkan N File (massal). `disabledFolderId` (opsional) ditampilkan
  * abu-abu + tidak bisa dipilih, dengan label "(folder saat ini)". */
 export function FolderTreeSingleSelectBody({
-  disabledFolderId, selectedId, onSelect,
+  disabledFolderId, selectedId, onSelect, includeObsolete,
 }: {
-  disabledFolderId?: string | null; selectedId: string | null; onSelect: (id: string) => void;
+  disabledFolderId?: string | null; selectedId: string | null; onSelect: (id: string) => void; includeObsolete?: boolean;
 }) {
   const [loading, setLoading] = useState(true);
   const [flatFolders, setFlatFolders] = useState<FlatFolder[]>([]);
@@ -44,7 +44,7 @@ export function FolderTreeSingleSelectBody({
 
   useEffect(() => {
     setLoading(true);
-    fetch("/api/edoc/folder/search?tree=1")
+    fetch(`/api/edoc/folder/search?tree=1${includeObsolete ? "&includeObsolete=1" : ""}`)
       .then((r) => r.json())
       .then((j) => setFlatFolders(j.data ?? []))
       .finally(() => setLoading(false));

@@ -47,7 +47,7 @@ export function MoveFileButton({
         <div className="space-y-3">
           {error && <p className="text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg px-3 py-2">{error}</p>}
           <p className="text-xs text-slate-400">Pilih 1 folder tujuan. Berlaku untuk file yang sudah di-approve maupun yang masih draft.</p>
-          <FolderTreeSingleSelectBody disabledFolderId={currentFolderId} selectedId={selectedId} onSelect={setSelectedId} />
+          <FolderTreeSingleSelectBody includeObsolete disabledFolderId={currentFolderId} selectedId={selectedId} onSelect={setSelectedId} />
           <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
             <Button variant="outline" onClick={() => setOpen(false)}>Batal</Button>
             <Button disabled={!selectedId || moving} onClick={handleMove} className="bg-amber-600 hover:bg-amber-700 text-white flex items-center gap-2">

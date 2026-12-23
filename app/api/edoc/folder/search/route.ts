@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { unauthorized } from "@/lib/api-auth";
 import db from "@/lib/db/db";
-import { getEDocFolderBreadcrumb } from "@/lib/edoc";
+import { getEDocFolderBreadcrumb, isSuperadmin } from "@/lib/edoc";
 
 const RESULT_LIMIT = 20;
 
@@ -27,8 +27,10 @@ export async function GET(request: Request) {
     const tree = searchParams.get("tree");
 
     if (tree) {
+      // includeObsolete=1 hanya dihormati untuk superadmin (Move File ke folder Obsolete).
+      const withObsolete = searchParams.get("includeObsolete") === "1" && (await isSuperadmin(session.user.id));
       const all = await db.eDocFolder.findMany({
-        where: { deletedAt: null, type: { not: "OBSOLETE" } },
+        where: withObsolete ? { deletedAt: null } : { deletedAt: null, type: { not: "OBSOLETE" } },
         select: { id: true, name: true, parentFolderId: true },
         orderBy: { name: "asc" },
       });

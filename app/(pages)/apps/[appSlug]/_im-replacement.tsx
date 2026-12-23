@@ -73,7 +73,7 @@ function ObsoleteSelect({ c, value, onChange }: { c: ReplaceCandidate; value: st
     <label className="text-xs text-slate-500 flex items-center gap-2">
       <span className="shrink-0">Folder Obsolete IM lama</span>
       <select className="flex-1 border border-slate-200 rounded px-2 py-1 text-xs bg-white" value={value} onChange={(e) => onChange(e.target.value)}>
-        <option value="">— tidak dipindah —</option>
+        <option value="">{c.currentObsoleteFolderId ? "— pakai tujuan Obsolete yang sudah ada —" : "— pilih folder Obsolete (wajib) —"}</option>
         {c.obsoleteFolders.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
       </select>
     </label>

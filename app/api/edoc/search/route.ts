@@ -34,10 +34,17 @@ export async function GET(request: Request) {
     }
 
     // ---------- Files ----------
+    // Superadmin juga melihat file yang sudah berakhir tapi belum punya folder tujuan Obsolete
+    // (tidak pernah dipindah otomatis, jadi tersembunyi dari semua tempat) supaya bisa dicari
+    // lalu dipindah manual ke folder Obsolete lewat "Pindah Folder" (2026-12-23).
+    const isSuper = await isSuperadmin(userId);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const fileWhere: any = {
       deletedAt: null,
-      AND: [{ OR: [{ endDate: null }, { endDate: { gt: edocExpiryCutoff() } }] }],
+      AND: [{ OR: [
+        { endDate: null }, { endDate: { gt: edocExpiryCutoff() } },
+        ...(isSuper ? [{ obsoleteDestinationFolderId: null }] : []),
+      ] }],
     };
     if (categoryId) fileWhere.categoryId = categoryId;
     if (categoryTypeId) fileWhere.categoryTypeId = categoryTypeId;
@@ -82,7 +89,7 @@ export async function GET(request: Request) {
     // folder ACL. RELEASE files fall back to normal folder ACL through EITHER their own
     // folder OR any "Blast" folder they're also linked into (same union rule as
     // resolveFileReadAccess — Blast is a real access grant, not just a label).
-    const [superadmin, approver] = await Promise.all([isSuperadmin(userId), isEDocDocumentApprover(userId)]);
+    const [superadmin, approver] = [isSuper, await isEDocDocumentApprover(userId)];
     const draftBypass = superadmin || approver;
     const fileFolderAccess = await resolveFolderContentAccessBatch(userId, candidateFiles.map((f) => f.folderId));
 
