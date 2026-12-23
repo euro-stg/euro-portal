@@ -43,7 +43,7 @@ export async function GET(request: Request) {
       deletedAt: null,
       AND: [{ OR: [
         { endDate: null }, { endDate: { gt: edocExpiryCutoff() } },
-        ...(isSuper ? [{ obsoleteDestinationFolderId: null }] : []),
+        ...(isSuper ? [{ endDate: { not: null } }] : []), // superadmin: semua file berakhir ikut tampil
       ] }],
     };
     if (categoryId) fileWhere.categoryId = categoryId;
