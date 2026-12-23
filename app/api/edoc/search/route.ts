@@ -34,17 +34,14 @@ export async function GET(request: Request) {
     }
 
     // ---------- Files ----------
-    // Superadmin juga melihat file yang sudah berakhir tapi belum punya folder tujuan Obsolete
-    // (tidak pernah dipindah otomatis, jadi tersembunyi dari semua tempat) supaya bisa dicari
-    // lalu dipindah manual ke folder Obsolete lewat "Pindah Folder" (2026-12-23).
-    const isSuper = await isSuperadmin(userId);
+    // File berakhir (termasuk yang sudah di folder Obsolete) tetap bisa dicari oleh superadmin dan
+    // Document Approver (2026-12-23); user lain tetap tidak melihatnya.
+    const [superadmin, approver] = await Promise.all([isSuperadmin(userId), isEDocDocumentApprover(userId)]);
+    const draftBypass = superadmin || approver;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const fileWhere: any = {
       deletedAt: null,
-      AND: [{ OR: [
-        { endDate: null }, { endDate: { gt: edocExpiryCutoff() } },
-        ...(isSuper ? [{ endDate: { not: null } }] : []), // superadmin: semua file berakhir ikut tampil
-      ] }],
+      AND: draftBypass ? [] : [{ OR: [{ endDate: null }, { endDate: { gt: edocExpiryCutoff() } }] }],
     };
     if (categoryId) fileWhere.categoryId = categoryId;
     if (categoryTypeId) fileWhere.categoryTypeId = categoryTypeId;
@@ -89,8 +86,6 @@ export async function GET(request: Request) {
     // folder ACL. RELEASE files fall back to normal folder ACL through EITHER their own
     // folder OR any "Blast" folder they're also linked into (same union rule as
     // resolveFileReadAccess — Blast is a real access grant, not just a label).
-    const [superadmin, approver] = [isSuper, await isEDocDocumentApprover(userId)];
-    const draftBypass = superadmin || approver;
     const fileFolderAccess = await resolveFolderContentAccessBatch(userId, candidateFiles.map((f) => f.folderId));
 
     // Folder asal Obsolete -> Blast efektif = sub-folder Obsolete tiap folder Blast (2026-11-12).
@@ -100,6 +95,7 @@ export async function GET(request: Request) {
     const visibleFiles = candidateFiles
       .filter((f) => {
         if (f.status === "DRAFT" || f.status === "REJECTED") return draftBypass || f.uploadedBy === userId;
+        if (approver && f.endDate && f.endDate <= edocExpiryCutoff()) return true; // file berakhir: approver tidak terhalang ACL/folder Obsolete
         if (fileFolderAccess.get(f.folderId)?.canRead) return true;
         return (blastFolderIdsByFile.get(f.id) ?? []).some((bid) => blastFolderAccess.get(bid)?.canRead);
       })
