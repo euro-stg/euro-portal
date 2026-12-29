@@ -39,14 +39,16 @@ export async function validateReplacements(newFileId: string | null, links: Repl
     if (l.oldFileId === newFileId) return "IM tidak bisa menggantikan dirinya sendiri";
     const old = await db.eDocFile.findFirst({
       where: { id: l.oldFileId, deletedAt: null },
-      select: { id: true, title: true, documentNumber: true, status: true, folderId: true, obsoleteDestinationFolderId: true, category: { select: { code: true } }, replacedBy: { select: { newFileId: true } } },
+      select: { id: true, title: true, documentNumber: true, status: true, folderId: true, obsoleteDestinationFolderId: true, category: { select: { code: true } }, replacedBy: { select: { newFileId: true, appliedAt: true, newFile: { select: { deletedAt: true } } } } },
     });
     if (!old) return "IM yang digantikan tidak ditemukan";
     const label = old.documentNumber ?? old.title;
     if (old.category.code !== "IM") return `${label} bukan dokumen IM`;
     if (old.status !== "RELEASE") return `${label} belum Release — hanya IM yang sudah Release yang bisa digantikan`;
-    if (old.replacedBy && old.replacedBy.newFileId !== newFileId) return `${label} sudah digantikan oleh IM lain`;
-    if (old.replacedBy && old.replacedBy.newFileId === newFileId) return `${label} sudah ditautkan ke IM ini`;
+    // Tautan basi (IM barunya sudah dihapus & belum pernah diterapkan) tidak dihitung — lihat staleReplacementWhere.
+    const activeRep = old.replacedBy && !(old.replacedBy.newFile.deletedAt && !old.replacedBy.appliedAt) ? old.replacedBy : null;
+    if (activeRep && activeRep.newFileId !== newFileId) return `${label} sudah digantikan oleh IM lain`;
+    if (activeRep && activeRep.newFileId === newFileId) return `${label} sudah ditautkan ke IM ini`;
     if (newFileId) {
       const inverse = await db.eDocFileReplacement.findFirst({ where: { newFileId: old.id, oldFileId: newFileId } });
       if (inverse) return `${label} justru menggantikan IM ini — tautan terbalik tidak bisa dibuat`;
@@ -64,7 +66,13 @@ export async function validateReplacements(newFileId: string | null, links: Repl
   return null;
 }
 
-export function createReplacements(tx: Tx, newFileId: string, links: ReplacementInput[], userId: string) {
+/** Tautan penggantian basi: IM barunya sudah dihapus (soft delete) dan tautan belum pernah diterapkan.
+ * Tautan seperti ini tidak lagi dianggap "sudah digantikan" (2026-12-29) — kalau tidak, IM lama
+ * hilang selamanya dari pencarian "Menggantikan IM" karena oldFileId unik. */
+export const staleReplacementWhere = { appliedAt: null, newFile: { deletedAt: { not: null } } } as const;
+
+export async function createReplacements(tx: Tx, newFileId: string, links: ReplacementInput[], userId: string) {
+  await tx.eDocFileReplacement.deleteMany({ where: { oldFileId: { in: links.map((l) => l.oldFileId) }, ...staleReplacementWhere } });
   return tx.eDocFileReplacement.createMany({
     data: links.map((l) => ({ newFileId, oldFileId: l.oldFileId, obsoleteFolderId: l.obsoleteFolderId, createdBy: userId })),
   });
@@ -130,7 +138,8 @@ export async function searchReplaceCandidates(userId: string, q: string, exclude
   if (term.length < 2) return [];
   const rows = await db.eDocFile.findMany({
     where: {
-      deletedAt: null, status: "RELEASE", category: { code: "IM" }, replacedBy: null,
+      deletedAt: null, status: "RELEASE", category: { code: "IM" },
+      AND: [{ OR: [{ replacedBy: null }, { replacedBy: staleReplacementWhere }] }],
       ...(excludeFileId ? { id: { not: excludeFileId } } : {}),
       OR: [{ documentNumber: { contains: term, mode: "insensitive" } }, { title: { contains: term, mode: "insensitive" } }],
     },
