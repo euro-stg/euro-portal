@@ -20,7 +20,7 @@ import { categoryOrgLevel, orgLevelLabel, orgMatchesLevel, SINGLE_BU_MESSAGE, ty
 type FileDetail = {
   id: string; folderId: string; title: string; description: string | null; fileUrl: string;
   requiresNumber: boolean; allowDownload: boolean; documentNumber: string | null; mocNumber: string | null; status: string;
-  bulkImported: boolean;
+  bulkImported: boolean; mocGeneratedBy?: string | null;
   approvalNote: string | null; approvedAt: string | null;
   rejectionNote: string | null; rejectedAt: string | null;
   businessUnitCodes: string[]; branchIds: string[]; organizationId: string | null;
@@ -579,6 +579,9 @@ function EditFileModal({
   const [mocNumber, setMocNumber] = useState(file.mocNumber ?? "");
   const [allowDownload, setAllowDownload] = useState(file.allowDownload);
   const [saving, setSaving] = useState(false);
+  // Nomor yang sudah tercap di PDF (approval / generate MOC) dikunci — lihat PATCH /api/edoc/file/[id].
+  const docNumberLocked = !file.bulkImported && !!file.approver && !!file.documentNumber;
+  const mocNumberLocked = !file.bulkImported && !!file.mocGeneratedBy && !!file.mocNumber;
 
   const selectedCategory = reference.categories.find((c) => c.id === categoryId);
 
@@ -764,11 +767,13 @@ function EditFileModal({
         <div className="grid grid-cols-2 gap-4">
           <div>
             <label className={labelCls}>Nomor Dokumen</label>
-            <input className={inputCls} value={documentNumber} onChange={(e) => setDocumentNumber(e.target.value)} placeholder="Diketik manual, misal nomor arsip lama" />
+            <input className={`${inputCls} ${docNumberLocked ? "bg-slate-50 text-slate-500" : ""}`} value={documentNumber} disabled={docNumberLocked} onChange={(e) => setDocumentNumber(e.target.value)} placeholder="Diketik manual, misal nomor arsip lama" />
+            {docNumberLocked && <p className="mt-1 text-[11px] text-slate-400">Terkunci — nomor sudah tercap di PDF saat approve.</p>}
           </div>
           <div>
             <label className={labelCls}>MOC Number</label>
-            <input className={inputCls} value={mocNumber} onChange={(e) => setMocNumber(e.target.value)} />
+            <input className={`${inputCls} ${mocNumberLocked ? "bg-slate-50 text-slate-500" : ""}`} value={mocNumber} disabled={mocNumberLocked} onChange={(e) => setMocNumber(e.target.value)} />
+            {mocNumberLocked && <p className="mt-1 text-[11px] text-slate-400">Terkunci — nomor sudah tercap di PDF.</p>}
           </div>
         </div>
 

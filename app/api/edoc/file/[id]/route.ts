@@ -275,14 +275,26 @@ export async function PATCH(
     // Bulk Import yang sudah punya nomor asli dari arsip. Dicek unik terhadap file lain saja
     // (biar tidak bentrok/kelihatan seperti approval ganda) — bukan constraint DB, murni jaga
     // dari typo/duplikasi tidak sengaja.
+    // Nomor yang sudah tercap di PDF (lewat approval / generate MOC) TIDAK boleh diubah lagi (2026-12-30) —
+    // nomor di sistem dan di PDF akan beda dan PDF tidak di-cap ulang. File bulk import tidak pernah dicap,
+    // jadi tetap boleh dikoreksi.
     if ("documentNumber" in body) {
       const documentNumber = typeof body.documentNumber === "string" ? body.documentNumber.trim() || null : null;
+      if (!file.bulkImported && file.approvedBy && file.documentNumber && documentNumber !== file.documentNumber) {
+        return NextResponse.json({ message: "Nomor Dokumen sudah tercap di PDF saat approve dan tidak bisa diubah" }, { status: 409 });
+      }
       if (documentNumber) {
         const dup = await db.eDocFile.findFirst({ where: { documentNumber, deletedAt: null, id: { not: id } }, select: { id: true } });
         if (dup) return NextResponse.json({ message: "Nomor Dokumen ini sudah dipakai file lain" }, { status: 409 });
       }
       data.documentNumber = documentNumber;
       Object.assign(data, await numberPartsFor(data.categoryId ?? file.categoryId, documentNumber));
+    }
+    if ("mocNumber" in body) {
+      const moc = typeof body.mocNumber === "string" ? body.mocNumber.trim() || null : null;
+      if (!file.bulkImported && file.mocGeneratedBy && file.mocNumber && moc !== file.mocNumber) {
+        return NextResponse.json({ message: "MOC Number sudah tercap di PDF dan tidak bisa diubah" }, { status: 409 });
+      }
     }
     if ("mocNumber" in body) data.mocNumber = typeof body.mocNumber === "string" ? body.mocNumber.trim() || null : null;
 
