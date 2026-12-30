@@ -55,6 +55,7 @@ export default function OrganizationPage() {
   const [data, setData]       = useState<OrgRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
+  const [syncReport, setSyncReport] = useState<string[]>([]);
 
   const [addOpen, setAddOpen]   = useState(false);
   const [editRow, setEditRow]   = useState<OrgRow | null>(null);
@@ -84,7 +85,7 @@ export default function OrganizationPage() {
     setSyncing(true);
     const res = await fetch("/api/organization/sync-from-users", { method: "POST" });
     const json = await res.json();
-    if (res.ok) { showToast("success", json.message); void load(); }
+    if (res.ok) { showToast("success", json.message); setSyncReport(json.report ?? []); void load(); }
     else showToast("error", json.message || "Gagal sync");
     setSyncing(false);
   };
@@ -218,6 +219,16 @@ export default function OrganizationPage() {
           sehingga saat akses tersedia, cukup tambahkan metode sync Talenta tanpa perlu ubah skema.
         </span>
       </div>
+
+      {syncReport.length > 0 && (
+        <div className="mb-4 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-xs text-blue-800">
+          <div className="mb-1 flex items-center justify-between">
+            <strong>Catatan hasil sync</strong>
+            <button type="button" onClick={() => setSyncReport([])} className="text-blue-500 hover:text-blue-700">Tutup</button>
+          </div>
+          <ul className="list-disc space-y-0.5 pl-4">{syncReport.map((r, i) => <li key={i}>{r}</li>)}</ul>
+        </div>
+      )}
 
       <div className="flex items-center justify-between mb-4">
         <p className="text-sm text-slate-500">{data.length} organization</p>
