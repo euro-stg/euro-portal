@@ -520,6 +520,17 @@ export default function EDocFileDetailPage() {
 
       <FeedbackSection fileId={fileId} uploaderId={file.uploader.id} locked={file.status === "REJECTED"} />
 
+      {isDocumentApprover && file.status === "RELEASE" && !!file.mocNumber && !file.mocGeneratedBy && (
+        <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3">
+          <p className="text-sm text-amber-800">MOC Number <b>{file.mocNumber}</b> sudah terisi tetapi belum tercap di PDF.</p>
+          <Button onClick={handleGenerateMoc} disabled={generatingMoc} variant="outline" className="mt-2 flex items-center gap-2">
+            {generatingMoc && <Loader2 className="w-4 h-4 animate-spin" />}
+            {generatingMoc ? "Memproses..." : "Cap MOC Number ke PDF"}
+          </Button>
+          <p className="text-xs text-amber-700 mt-1">Nomor dicap di kiri bawah semua halaman dan setelah itu terkunci. Pastikan PDF belum memuat nomor MOC ini.</p>
+        </div>
+      )}
+
       {showViewer && (
         <PdfViewerModal fileId={fileId} title={file.title} canDownload={canDownload} onClose={() => setShowViewer(false)} />
       )}

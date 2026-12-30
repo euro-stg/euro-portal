@@ -32,9 +32,12 @@ export async function POST(
     if (!file.documentNumber) {
       return NextResponse.json({ message: "Document Number belum ada — generate itu dulu sebelum MOC Number" }, { status: 409 });
     }
-    if (file.mocNumber) {
+    if (file.mocNumber && file.mocGeneratedBy) {
       return NextResponse.json({ message: "MOC Number untuk file ini sudah pernah digenerate" }, { status: 409 });
     }
+    // MOC Number sudah terisi (diketik lewat form Edit / bulk import) tapi belum pernah dicap ke PDF
+    // (2026-12-30): tidak digenerate ulang — nomor yang ada dicap ke PDF apa adanya.
+    const stampExisting = !!file.mocNumber;
 
     // Body opsional: { manualNumber } = nomor diketik approver sendiri (divalidasi terhadap
     // format Category, tidak menaikkan counter urut). Tanpa body = otomatis dari format.
@@ -43,7 +46,9 @@ export async function POST(
 
     let mocNumber: string;
     try {
-      if (manualNumber !== null) {
+      if (stampExisting) {
+        mocNumber = file.mocNumber!;
+      } else if (manualNumber !== null) {
         mocNumber = await validateManualEDocNumber(id, "MOC_NUMBER", manualNumber);
         // MOC Number harus unik di seluruh file (yang belum dihapus).
         const dup = await db.eDocFile.findFirst({ where: { mocNumber, deletedAt: null, id: { not: id } }, select: { id: true } });
@@ -71,6 +76,8 @@ export async function POST(
       newFileUrl = await uploadEDocFileToFolder(stampedBuffer, `moc-${Date.now()}.pdf`, file.folderId);
     } catch (e) {
       console.error("[edoc] gagal stempel MOC Number ke PDF — melanjutkan tanpa stempel", e);
+      // Mode cap-saja: tujuannya memang mencap, jadi gagal = batal (tombol tetap ada untuk dicoba lagi).
+      if (stampExisting) return NextResponse.json({ message: "Gagal mencap MOC Number ke PDF, coba lagi" }, { status: 502 });
     }
 
     const updated = await db.$transaction(async (tx) => {
