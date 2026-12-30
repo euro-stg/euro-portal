@@ -24,10 +24,22 @@ export async function POST() {
 
     let created = 0;
     let skipped = 0;
+    let restored = 0;
 
     for (const [id, name] of orgMap) {
       const existing = await db.organization.findFirst({ where: { id } });
-      if (existing) { skipped++; continue; }
+      if (existing) {
+        // Org yang pernah ter-soft-delete (mis. semua karyawannya sempat resign, atau dihapus manual) tapi
+        // sekarang punya karyawan aktif lagi → dipulihkan (2026-12-30). Dulu dianggap "sudah ada" lalu
+        // dilewati selamanya padahal tidak tampil di daftar.
+        if (existing.deletedAt) {
+          await db.organization.update({ where: { id }, data: { deletedAt: null, name, syncedAt: new Date() } });
+          restored++;
+        } else {
+          skipped++;
+        }
+        continue;
+      }
 
       await db.organization.create({
         data: { id, name, source: "user_sync", syncedAt: new Date() },
@@ -37,8 +49,8 @@ export async function POST() {
 
     const removed = await removeResignedOrgs();
 
-    const msg = `${created} org ditambahkan, ${skipped} sudah ada` + (removed.length ? `, ${removed.length} org dihapus (semua karyawannya resign)` : "");
-    return NextResponse.json({ message: msg, created, skipped, removed: removed.length });
+    const msg = `${created} org ditambahkan, ${skipped} sudah ada` + (restored ? `, ${restored} org dipulihkan (sebelumnya terhapus)` : "") + (removed.length ? `, ${removed.length} org dihapus (semua karyawannya resign)` : "");
+    return NextResponse.json({ message: msg, created, skipped, restored, removed: removed.length });
   } catch (err) {
     console.error(err);
     return NextResponse.json({ message: "Internal Server Error" }, { status: 500 });
