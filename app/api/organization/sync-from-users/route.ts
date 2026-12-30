@@ -25,6 +25,7 @@ export async function POST() {
     let created = 0;
     let skipped = 0;
     let restored = 0;
+    let unparented = 0;
 
     for (const [id, name] of orgMap) {
       const existing = await db.organization.findFirst({ where: { id } });
@@ -33,8 +34,13 @@ export async function POST() {
         // sekarang punya karyawan aktif lagi → dipulihkan (2026-12-30). Dulu dianggap "sudah ada" lalu
         // dilewati selamanya padahal tidak tampil di daftar.
         if (existing.deletedAt) {
-          await db.organization.update({ where: { id }, data: { deletedAt: null, name, syncedAt: new Date() } });
+          await db.organization.update({ where: { id }, data: { deletedAt: null, parentOrganizationId: null, name, syncedAt: new Date() } });
           restored++;
+        } else if (existing.parentOrganizationId) {
+          // Org yang dipakai langsung oleh karyawan menjadi Departemen (parent) — kalau sebelumnya berada di
+          // bawah parent lain (sub), ia dikeluarkan dari sub (2026-12-30, permintaan user).
+          await db.organization.update({ where: { id }, data: { parentOrganizationId: null, syncedAt: new Date() } });
+          unparented++;
         } else {
           skipped++;
         }
@@ -49,8 +55,8 @@ export async function POST() {
 
     const removed = await removeResignedOrgs();
 
-    const msg = `${created} org ditambahkan, ${skipped} sudah ada` + (restored ? `, ${restored} org dipulihkan (sebelumnya terhapus)` : "") + (removed.length ? `, ${removed.length} org dihapus (semua karyawannya resign)` : "");
-    return NextResponse.json({ message: msg, created, skipped, restored, removed: removed.length });
+    const msg = `${created} org ditambahkan, ${skipped} sudah ada` + (restored ? `, ${restored} org dipulihkan (sebelumnya terhapus)` : "") + (unparented ? `, ${unparented} org dikeluarkan dari sub (jadi parent)` : "") + (removed.length ? `, ${removed.length} org dihapus (semua karyawannya resign)` : "");
+    return NextResponse.json({ message: msg, created, skipped, restored, unparented, removed: removed.length });
   } catch (err) {
     console.error(err);
     return NextResponse.json({ message: "Internal Server Error" }, { status: 500 });
